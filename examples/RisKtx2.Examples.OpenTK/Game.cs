@@ -1,6 +1,7 @@
 ﻿using OpenTK.Graphics.OpenGL;
 using OpenTK.Windowing.Common;
 using OpenTK.Windowing.Desktop;
+using OpenTK.Windowing.GraphicsLibraryFramework;
 
 namespace RisKtx2.Examples.OpenTK
 {
@@ -10,6 +11,7 @@ namespace RisKtx2.Examples.OpenTK
         private int _vbo;
         private int _shaderProgram;
         private int _texture;
+        private TextureTarget _textureTarget = TextureTarget.Texture2D;
 
         private bool _supportsBC7;
         private bool _supportsASTC;
@@ -29,7 +31,7 @@ namespace RisKtx2.Examples.OpenTK
 
             SetupQuad();
             _shaderProgram = CreateShader();
-            _texture = LoadTexture("test.ktx2");
+            _texture = LoadTexture(Path.Combine(AppContext.BaseDirectory, "test.ktx2"));
         }
 
         private void SupportedTextureFormats()
@@ -107,7 +109,7 @@ namespace RisKtx2.Examples.OpenTK
             GL.BindVertexArray(_vao);
 
             GL.ActiveTexture(TextureUnit.Texture0);
-            GL.BindTexture(TextureTarget.Texture2D, _texture);
+            GL.BindTexture(_textureTarget, _texture);
 
             GL.DrawElements(PrimitiveType.Triangles, 6, DrawElementsType.UnsignedInt, 0);
 
@@ -164,114 +166,40 @@ void main()
 
         private int LoadTexture(string path)
         {
+            // libktx uploads through its own OpenGL function pointers. Resolve them once through GLFW;
+            // the window's GL context is current here (OnLoad).
+            KtxOpenGL.Load(GLFW.GetProcAddress);
+
             using var ktx2Texture = new Ktx2Texture(path, KtxTextureCreateFlags.TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT);
 
-            // Determine target format and transcode if needed
-            InternalFormat internalFormat;
-            TextureFormatInfo formatInfo;
-
+            // GLUpload does not transcode: turn Basis Universal data into a format this GPU supports first.
             if (ktx2Texture.NeedsTranscoding)
             {
-                if (_supportsBC7)
-                {
-                    ktx2Texture.TranscodeBasis(KtxTranscodeFormat.BC7_RGBA);
-                    internalFormat = InternalFormat.CompressedRgbaBptcUnorm;
-                    formatInfo = ktx2Texture.GetTextureFormatInfo(KtxTranscodeFormat.BC7_RGBA);
-                }
-                else if (_supportsASTC)
-                {
-                    ktx2Texture.TranscodeBasis(KtxTranscodeFormat.ASTC_4X4_RGBA);
-                    internalFormat = InternalFormat.CompressedRgbaAstc4X4;
-                    formatInfo = ktx2Texture.GetTextureFormatInfo(KtxTranscodeFormat.ASTC_4X4_RGBA);
-                }
-                else if (_supportsETC2)
-                {
-                    ktx2Texture.TranscodeBasis(KtxTranscodeFormat.ETC2_RGBA);
-                    internalFormat = InternalFormat.CompressedRgba8Etc2Eac;
-                    formatInfo = ktx2Texture.GetTextureFormatInfo(KtxTranscodeFormat.ETC2_RGBA);
-                }
-                else if (_supportsS3TC)
-                {
-                    // fallback for older desktop GPUs
-                    ktx2Texture.TranscodeBasis(KtxTranscodeFormat.BC3_RGBA);
-                    internalFormat = InternalFormat.CompressedRgbaS3tcDxt5Ext;
-                    formatInfo = ktx2Texture.GetTextureFormatInfo(KtxTranscodeFormat.BC3_RGBA);
-                }
-                else
-                {
-                    // 🚨 CRITICAL fallback
-                    ktx2Texture.TranscodeBasis(KtxTranscodeFormat.RGBA32);
-                    internalFormat = InternalFormat.Rgba8;
-                    formatInfo = ktx2Texture.GetTextureFormatInfo(KtxTranscodeFormat.RGBA32);
-                }
-            }
-            else
-            {
-                // Texture is already in a GPU-friendly format, map VkFormat to OpenGL InternalFormat
-                internalFormat = MapVkFormatToGLInternalFormat(ktx2Texture);
-                formatInfo = ktx2Texture.GetTextureFormatInfo(ktx2Texture.VkFormat);
+                KtxTranscodeFormat transcodeFormat =
+                    _supportsBC7 ? KtxTranscodeFormat.BC7_RGBA :
+                    _supportsASTC ? KtxTranscodeFormat.ASTC_4X4_RGBA :
+                    _supportsETC2 ? KtxTranscodeFormat.ETC2_RGBA :
+                    _supportsS3TC ? KtxTranscodeFormat.BC3_RGBA : // fallback for older desktop GPUs
+                    KtxTranscodeFormat.RGBA32;                    // uncompressed fallback, always works
+                ktx2Texture.TranscodeBasis(transcodeFormat);
             }
 
-            int handle = GL.GenTexture();
-            GL.BindTexture(TextureTarget.Texture2D, handle);
+            Console.WriteLine($"Uploading {path}: {ktx2Texture.Width}x{ktx2Texture.Height}, {ktx2Texture.NumLevels} level(s), " +
+                              $"{ktx2Texture.VkFormat} ({ktx2Texture.FormatInfo})");
 
-            var width = ktx2Texture.Width;
-            var height = ktx2Texture.Height;
+            // Creates the GL texture, picks the internal format from the VkFormat and uploads every level, layer and face.
+            ktx2Texture.GLUpload(out uint glTexture, out uint glTarget);
+            _textureTarget = (TextureTarget)glTarget;
 
-            if (formatInfo.BlockWidth > 1 || formatInfo.BlockHeight > 1)
-            {
-                // For block-compressed formats, dimensions must be aligned to block size
-                width = (width + formatInfo.BlockWidth - 1) / formatInfo.BlockWidth * formatInfo.BlockWidth;
-                height = (height + formatInfo.BlockHeight - 1) / formatInfo.BlockHeight * formatInfo.BlockHeight;
-            }
+            // libktx leaves the default filters; a texture without mipmaps needs a non-mipmap min filter to be sampled.
+            GL.BindTexture(_textureTarget, glTexture);
+            GL.TexParameter(_textureTarget, TextureParameterName.TextureMinFilter,
+                ktx2Texture.NumLevels > 1 ? (int)TextureMinFilter.LinearMipmapLinear : (int)TextureMinFilter.Linear);
+            GL.TexParameter(_textureTarget, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+            GL.TexParameter(_textureTarget, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
+            GL.TexParameter(_textureTarget, TextureParameterName.TextureWrapT, (int)TextureWrapMode.Repeat);
 
-            // Upload all mip levels
-            uint numLevels = ktx2Texture.NumLevels;
-            for (uint level = 0; level < numLevels; level++)
-            {
-                var data = ktx2Texture.GetTextureData(ktx2Texture.GetImageOffset(level, 0, 0));
-                var size = ktx2Texture.GetImageSize(level);
-
-                // Calculate dimensions for this mip level
-                width = Math.Max(1, ktx2Texture.Width >> (int)level);
-                height = Math.Max(1, ktx2Texture.Height >> (int)level);
-
-                GL.CompressedTexImage2D(
-                    TextureTarget.Texture2D,
-                    (int)level,
-                    internalFormat,
-                    (int)width,
-                    (int)height,
-                    0,
-                    (int)size,
-                    data);
-            }
-
-            // Set texture parameters
-            GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter,
-                numLevels > 1 ? (int)TextureMinFilter.LinearMipmapLinear : (int)TextureMinFilter.Linear);
-            GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-            GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
-            GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.Repeat);
-
-            return handle;
-        }
-
-        private InternalFormat MapVkFormatToGLInternalFormat(Ktx2Texture texture)
-        {
-            // Map common VkFormats to OpenGL InternalFormat
-            // You'll need to add a property to Ktx2Texture to expose VkFormat
-            return texture.VkFormat switch
-            {
-                VkFormat.R8G8B8A8_UNORM => InternalFormat.Rgba8,
-                VkFormat.R8G8B8A8_SRGB => InternalFormat.Srgb8Alpha8,
-                VkFormat.BC7_UNORM_BLOCK => InternalFormat.CompressedRgbaBptcUnorm,
-                VkFormat.BC7_SRGB_BLOCK => InternalFormat.CompressedSrgbAlphaBptcUnorm,
-                VkFormat.BC3_UNORM_BLOCK => InternalFormat.CompressedRgbaS3tcDxt5Ext,
-                VkFormat.ASTC_4x4_UNORM_BLOCK => InternalFormat.CompressedRgbaAstc4X4,
-                VkFormat.ETC2_R8G8B8A8_UNORM_BLOCK => InternalFormat.CompressedRgba8Etc2Eac,
-                _ => throw new NotSupportedException($"Unsupported VkFormat: {texture.VkFormat}")
-            };
+            return (int)glTexture;
         }
     }
 }
