@@ -12,7 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\RisKtx2\RisKtx2.csproj" />
+    <ProjectReference Include="..\..\RisKtx2\RisKtx2.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -15,7 +15,7 @@ project** that needs to work with `.ktx2` textures.
 
 ## Repository layout
 
-This repository contains the C# (.NET 10) bindings only: [`RisKtx2.Managed/`](./RisKtx2.Managed).
+This repository contains the C# (.NET 10) bindings only: [`RisKtx2/`](./RisKtx2).
 They call into the native `ris_ktx2` shared library via P/Invoke.
 
 The native C++ library lives in its own repository,
@@ -47,7 +47,7 @@ are documented there.
 
 ### Consuming the C# bindings (most users)
 
-- .NET 10 SDK (see [`RisKtx2.csproj`](./RisKtx2.Managed/RisKtx2/RisKtx2/RisKtx2.csproj))
+- .NET 10 SDK (see [`RisKtx2.csproj`](./RisKtx2/RisKtx2.csproj))
 - Windows x64, Linux x64 and Linux arm64 (the repo currently ships `runtimes/<rid>/native/` binaries).
   Other platforms: download the matching archive from the [ris-ktx2-cpp releases](https://github.com/luka712/ris-ktx2-cpp/releases).
 
@@ -61,7 +61,7 @@ See [ris-ktx2-cpp](https://github.com/luka712/ris-ktx2-cpp#readme).
 
 ### 1. Reference the managed project
 
-Add a project reference to `RisKtx2.Managed/RisKtx2/RisKtx2/RisKtx2.csproj`,
+Add a project reference to `RisKtx2/RisKtx2.csproj`,
 or copy its build output (the managed assembly **plus** the
 `runtimes/win-x64/native/*.dll` files) into your application.
 
@@ -125,14 +125,14 @@ texture.WriteToNamedFile("assets/test.ktx2");
 ```
 
 For more end-to-end examples, see the
-[`RisKtx2.Tests`](./RisKtx2.Managed/RisKtx2/RisKtx2.Tests) project.
+[`RisKtx2.Tests`](./RisKtx2.Tests) project.
 
 ---
 
 ## Native library
 
 The native binaries are checked in under
-`RisKtx2.Managed/RisKtx2/RisKtx2/runtimes/<rid>/native/`, so most users do **not** need
+`RisKtx2/runtimes/<rid>/native/`, so most users do **not** need
 to build the C++ side themselves. To update or add a platform, download the archive from the
 [ris-ktx2-cpp releases](https://github.com/luka712/ris-ktx2-cpp/releases) and place the
 `ris_ktx2` shared library under `runtimes/<rid>/native/`.
@@ -143,11 +143,11 @@ to build the C++ side themselves. To update or add a platform, download the arch
 
 - **Native (C++) tests** live in [ris-ktx2-cpp](https://github.com/luka712/ris-ktx2-cpp).
 - **Managed (C#) tests** — NUnit, located in
-  [`RisKtx2.Managed/RisKtx2/RisKtx2.Tests/`](./RisKtx2.Managed/RisKtx2/RisKtx2.Tests).
+  [`RisKtx2.Tests/`](./RisKtx2.Tests).
   Run them with:
 
   ```bash
-  dotnet test RisKtx2.Managed/RisKtx2/RisKtx2.slnx
+  dotnet test RisKtx2.slnx
   ```
 
 ---
