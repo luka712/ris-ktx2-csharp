@@ -2,9 +2,10 @@
 
 **C# bindings for the [KTX-Software](https://github.com/KhronosGroup/KTX-Software) library.**
 
-RisKtx2 provides idiomatic, managed .NET access to the Khronos KTX2 texture
-container format — including loading, writing, Basis Universal compression and
-GPU-format transcoding (BC7, ETC2, ASTC, …).
+RisKtx2 provides idiomatic .NET access to the Khronos KTX2 texture
+container format — including loading, writing, Basis Universal and ASTC
+compression, GPU-format transcoding (BC7, ETC2, ASTC, …) and uploading to
+OpenGL, Vulkan and WebGPU.
 
 Although these bindings were created primarily to power the **Ris Game Engine**
 and the surrounding Ris tooling, the public C# API is intentionally generic and
@@ -15,59 +16,78 @@ project** that needs to work with `.ktx2` textures.
 
 ## Repository layout
 
-This repository contains the C# (.NET 10) bindings only: [`RisKtx2/`](./RisKtx2).
-They call into the native `ris_ktx2` shared library via P/Invoke.
+| Path | Contents |
+| --- | --- |
+| [`RisKtx2/`](./RisKtx2) | The library (`RisKtx2.csproj`, NuGet package `RisKtx2`). |
+| [`RisKtx2.Tests/`](./RisKtx2.Tests) | NUnit tests. |
+| [`examples/RisKtx2.Example/`](./examples/RisKtx2.Example) | Console example: inspect, load from memory, transcode, compress. |
+| [`examples/RisKtx2.Examples.OpenTK/`](./examples/RisKtx2.Examples.OpenTK) | OpenTK (OpenGL) viewer. |
+| [`examples/RisKtx2.Examples.SilkNet.WebGPU/`](./examples/RisKtx2.Examples.SilkNet.WebGPU) | Silk.NET WebGPU viewer. |
+| [`scripts/`](./scripts) | `fetch-native.sh` / `fetch-native.ps1`: download the native library. |
+| [`RisKtx2.slnx`](./RisKtx2.slnx) | Solution. |
 
-The native C++ library lives in its own repository,
-[luka712/ris-ktx2-cpp](https://github.com/luka712/ris-ktx2-cpp), which publishes prebuilt
-binaries for every platform as GitHub releases. Build instructions, licenses and the C ABI
-are documented there.
+The bindings call into the native `ris_ktx2` shared library via P/Invoke. The native C++
+library lives in its own repository, [luka712/ris-ktx2-cpp](https://github.com/luka712/ris-ktx2-cpp),
+which publishes prebuilt, self-contained binaries for every platform as GitHub releases.
+Build instructions, licenses and the C ABI are documented there.
 
 ---
 
 ## Features
 
-- Load `.ktx2` textures from disk (`Ktx2Texture(path)`).
+- Load `.ktx2` textures from disk (`new Ktx2Texture(path)`) or from memory
+  (`new Ktx2Texture(byte[])`, `Ktx2Texture.FromMemory(ReadOnlySpan<byte>)`).
 - Create textures from scratch and populate them from raw memory
-  (`Ktx2Texture(KtxTextureCreateInfo, …)` + `SetImageFromMemory`).
-- Write textures back out to `.ktx2` files (`WriteToNamedFile`).
+  (`new Ktx2Texture(KtxTextureCreateInfo, …)` + `SetImageFromMemory`).
+- Write textures to `.ktx2` files (`WriteToNamedFile`) or to memory (`WriteToMemory`).
 - **Basis Universal** compression (ETC1S and UASTC) via `CompressBasis`.
+- **ASTC** compression via `CompressAstc` (block size, quality, LDR/HDR mode, normal maps,
+  multithreading) and decoding back to RGBA8 via `DecodeAstc`.
+- Zstd / ZLIB supercompression (`DeflateZstd`, `DeflateZLIB`).
 - **Transcoding** of Basis-compressed textures to GPU-native formats
   (BC7, ETC2, ASTC, RGBA8, …) via `TranscodeBasis`.
-- Query helpers: width, height, mip levels, row pitch, element size,
-  Vulkan format, supercompression scheme, image size/offset, raw data pointer.
+- Query helpers: width, height, mip levels, array layers, `IsArray`, Vulkan format,
+  block layout of any format (`FormatInfo`, `TextureFormatInfo.FromVkFormat`), color model,
+  transfer function (sRGB/linear), supercompression scheme, image size/offset, row pitch, raw data.
+- **GPU upload**: OpenGL (`KtxOpenGL.Load` + `GLUpload`), Vulkan (`KtxVulkanDeviceInfo` + `VkUpload`)
+  and WebGPU (`KtxWebGPU.Load` + `WGPUUpload`, `KtxWebGPU.GetTextureFormat`). No graphics API is
+  linked by the native library: you pass your API's proc-address function.
+- Readable errors: failures throw `KtxException` with the `KtxErrorCode` and libktx's error string.
+- Optional native debug logging (`KtxLogging.Enable`).
 - Bonus: a tiny `StbImageLoader` for loading PNG/JPG/etc. as raw RGBA bytes —
   handy for feeding pixel data into a freshly created KTX2 texture.
-- Deterministic cleanup through `IDisposable` (native handles are released
-  automatically on `Dispose`).
+- Deterministic cleanup through `IDisposable`.
 
 ---
 
 ## Requirements
 
-### Consuming the C# bindings (most users)
-
-- .NET 10 SDK (see [`RisKtx2.csproj`](./RisKtx2/RisKtx2.csproj))
-- Windows x64, Linux x64 and Linux arm64 (the repo currently ships `runtimes/<rid>/native/` binaries).
-  Other platforms: download the matching archive from the [ris-ktx2-cpp releases](https://github.com/luka712/ris-ktx2-cpp/releases).
-
-### Building the native library (contributors only)
-
-See [ris-ktx2-cpp](https://github.com/luka712/ris-ktx2-cpp#readme).
+- .NET 10 SDK.
+- The native `ris_ktx2` library for your platform. Prebuilt binaries are published by
+  [ris-ktx2-cpp releases](https://github.com/luka712/ris-ktx2-cpp/releases) for
+  Windows x64/arm64, Linux x64/arm64 and macOS Apple Silicon (arm64; Intel Macs are not supported).
+  The NuGet package ships them under `runtimes/<rid>/native/`.
 
 ---
 
 ## Getting started
 
-### 1. Reference the managed project
+### 1. Reference the library
 
-Add a project reference to `RisKtx2/RisKtx2.csproj`,
-or copy its build output (the managed assembly **plus** the
-`runtimes/win-x64/native/*.dll` files) into your application.
+Use the `RisKtx2` NuGet package, or add a project reference to
+[`RisKtx2/RisKtx2.csproj`](./RisKtx2/RisKtx2.csproj). When referencing the project, first download
+the native binaries (they are not checked into git):
 
-The native DLLs (`ris_ktx2.dll`, `ktx.dll`, `zstd.dll`, `spdlog*.dll`,
-`fmt*.dll`) are automatically copied next to your executable thanks to the
-`<None Update="runtimes\win-x64\native\..." />` entries in the csproj.
+```bash
+./scripts/fetch-native.sh                 # all platforms, version from RisKtx2.csproj
+./scripts/fetch-native.sh 0.1.0 linux-x64 # one platform
+```
+
+```powershell
+./scripts/fetch-native.ps1 -Rids win-x64
+```
+
+They land in `RisKtx2/runtimes/<rid>/native/` and are copied to your output directory.
 
 ### 2. Load an existing `.ktx2` texture
 
@@ -75,9 +95,10 @@ The native DLLs (`ris_ktx2.dll`, `ktx.dll`, `zstd.dll`, `spdlog*.dll`,
 using RisKtx2;
 
 using var texture = new Ktx2Texture("assets/wall_basis_uastc.ktx2");
+// or: using var texture = Ktx2Texture.FromMemory(File.ReadAllBytes("assets/wall_basis_uastc.ktx2"));
 
-Console.WriteLine($"{texture.Width} x {texture.Height}");
-Console.WriteLine($"Supercompression: {texture.SupercompressionScheme}");
+Console.WriteLine($"{texture.Width} x {texture.Height}, {texture.NumLevels} levels, {texture.NumLayers} layers");
+Console.WriteLine($"{texture.VkFormat}, {texture.TransferFunction}, {texture.SupercompressionScheme}");
 
 if (texture.NeedsTranscoding)
 {
@@ -85,68 +106,110 @@ if (texture.NeedsTranscoding)
     texture.TranscodeBasis(KtxTranscodeFormat.BC7_RGBA);
 }
 
+TextureFormatInfo info = texture.FormatInfo!;      // e.g. 4x4x1 block, 16 bytes for BC7
 ulong offset = texture.GetImageOffset(level: 0, layer: 0, faceSlice: 0);
-IntPtr  data   = texture.GetTextureData(offset);
-ulong   size   = texture.GetImageSize(0);
-
-// `data` / `size` can now be uploaded straight to your GPU API
-// (Vulkan, D3D12, WebGPU, …).
+IntPtr data   = texture.GetTextureData(offset);
+ulong  size   = texture.GetImageSize(0);
 ```
 
-### 3. Create a KTX2 texture from a PNG and write it to disk
+### 3. Create a KTX2 texture from a PNG, compress it and write it
 
 ```csharp
 using RisKtx2;
 
-var loader = new StbImageLoader();
-byte[] pixels = loader.LoadImage("assets/test.png",
-                                 out int width, out int height, out int channels);
+var image = new StbImageLoader().Load("assets/test.png", 4); // RGBA8
 
-var createInfo = new KtxTextureCreateInfo
+using var texture = new Ktx2Texture(new KtxTextureCreateInfo
 {
-    BaseWidth  = (uint)width,
-    BaseHeight = (uint)height,
-    VkFormat   = VkFormat.R8G8B8A8_UNORM,
-};
-
-using var texture = new Ktx2Texture(createInfo, KtxTextureCreateStorage.ALLOC_STORAGE);
-texture.SetImageFromMemory(level: 0, layer: 0, faceSlice: 0,
-                           pixels, (uint)pixels.Length);
-
-// Optional: Basis Universal compression
-texture.CompressBasis(new KtxBasisParams
-{
-    UseUastc        = true,
-    CompressionLevel = 2,
-    QualityLevel     = 128,
+    BaseWidth  = (uint)image.Width,
+    BaseHeight = (uint)image.Height,
+    VkFormat   = VkFormat.R8G8B8A8_SRGB,
 });
+texture.SetImageFromMemory(level: 0, layer: 0, faceSlice: 0, image.Bytes, (uint)image.Bytes.Length);
+
+// Either ASTC …
+texture.CompressAstc(new KtxAstcParams
+{
+    BlockDimension = KtxPackAstcBlockDimension.KTX_PACK_ASTC_BLOCK_DIMENSION_6X6,
+    QualityLevel   = KtxPackAstcQualityLevels.MEDIUM,
+    Mode           = KtxPackAstcEncoderMode.LDR,
+    ThreadCount    = (uint)Environment.ProcessorCount,
+});
+// … or Basis Universal UASTC + Zstd:
+// texture.CompressBasis(new KtxBasisParams { Uastc = true });
+// texture.DeflateZstd(10);
 
 texture.WriteToNamedFile("assets/test.ktx2");
+byte[] ktx2Bytes = texture.WriteToMemory();
 ```
 
-For more end-to-end examples, see the
-[`RisKtx2.Tests`](./RisKtx2.Tests) project.
+### 4. Upload to the GPU
+
+The native library does not link any graphics API; give it your API's proc-address function once.
+Uploads do not transcode, so call `TranscodeBasis` first when `NeedsTranscoding` is true.
+
+```csharp
+// OpenGL (with a current context), e.g. OpenTK:
+KtxOpenGL.Load(name => GLFW.GetProcAddress(name));
+texture.GLUpload(out uint glTexture, out uint glTarget);
+
+// Vulkan: vkGetInstanceProcAddr resolves every other Vulkan function.
+using var vdi = KtxVulkanDeviceInfo.Create(instance, physicalDevice, device, queue, commandPool, vkGetInstanceProcAddr);
+KtxVulkanTexture vkTexture = texture.VkUpload(vdi);   // VkImage in SHADER_READ_ONLY_OPTIMAL
+// … create the image view from vkTexture.ViewType / ImageFormat / LevelCount / LayerCount …
+vkTexture.Destruct(device);
+
+// WebGPU (wgpu-native or Dawn built against the current webgpu-headers):
+KtxWebGPU.Load(NativeLibrary.GetExport(NativeLibrary.Load("wgpu_native"), "wgpuGetProcAddress"));
+IntPtr wgpuTexture = texture.WGPUUpload(device, queue);   // release with wgpuTextureRelease
+```
+
+> The WebGPU functions use the current [webgpu-headers](https://github.com/webgpu-native/webgpu-headers)
+> `webgpu.h` (as vendored by ris-ktx2-cpp). Its enum values differ from older headers such as the one in
+> Silk.NET.WebGPU 2.x, so `WGPUUpload` needs a matching implementation and `WGPUTextureFormat` values
+> must be converted by name, not by number.
+
+---
+
+## Example
+
+[`examples/RisKtx2.Example`](./examples/RisKtx2.Example) prints the size, format, levels, layers and
+format info of a `.ktx2` file, loads it from memory, transcodes it, and compresses a PNG to ASTC and
+Basis UASTC + Zstd in memory:
+
+```bash
+dotnet run --project examples/RisKtx2.Example -- [file.ktx2] [--out <dir>]
+```
 
 ---
 
 ## Native library
 
-The native binaries are checked in under
-`RisKtx2/runtimes/<rid>/native/`, so most users do **not** need
-to build the C++ side themselves. To update or add a platform, download the archive from the
-[ris-ktx2-cpp releases](https://github.com/luka712/ris-ktx2-cpp/releases) and place the
-`ris_ktx2` shared library under `runtimes/<rid>/native/`.
+The native binaries are **not** checked into git. `scripts/fetch-native.sh` / `scripts/fetch-native.ps1`
+download the ris-ktx2-cpp release named by `<RisKtx2NativeVersion>` in
+[`RisKtx2.csproj`](./RisKtx2/RisKtx2.csproj), verify `SHA256SUMS.txt`, and place the library under
+`RisKtx2/runtimes/<rid>/native/`. CI does the same before building and packing; a Release build
+fails if no native binary is present, so a package without one is never published.
+
+At run time the library is looked up in this order (see `NativeResolver`):
+
+1. `NativeResolver.LibraryPath`, if set before the first call.
+2. The `RIS_KTX2_NATIVE_PATH` environment variable: the library file or the directory that contains it,
+   e.g. a local ris-ktx2-cpp CMake build:
+   `RIS_KTX2_NATIVE_PATH=~/src/ris-ktx2-cpp/cmake-build-release dotnet test RisKtx2.slnx`
+3. `runtimes/<rid>/native/` next to the application.
+4. The application directory.
+5. The default OS search path.
 
 ---
 
 ## Testing
 
 - **Native (C++) tests** live in [ris-ktx2-cpp](https://github.com/luka712/ris-ktx2-cpp).
-- **Managed (C#) tests** — NUnit, located in
-  [`RisKtx2.Tests/`](./RisKtx2.Tests).
-  Run them with:
+- **C# tests** — NUnit, in [`RisKtx2.Tests/`](./RisKtx2.Tests):
 
   ```bash
+  ./scripts/fetch-native.sh 0.1.0 linux-x64   # or set RIS_KTX2_NATIVE_PATH
   dotnet test RisKtx2.slnx
   ```
 

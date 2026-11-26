@@ -2,8 +2,36 @@
 
 ## [0.3.0] - {{YYYY-MM-DD}}
 
+Requires ris-ktx2-cpp 0.1.0.
+
+### Added
+- Load from and write to memory: `Ktx2Texture(byte[])`, `Ktx2Texture.FromMemory(ReadOnlySpan<byte>)`, `WriteToMemory()`.
+- `DecodeAstc()`, `NumLayers`, `IsArray`, `TransferFunction` (`KhrDfTransfer`), `FormatInfo`.
+- `TextureFormatInfo.FromVkFormat` / `TryFromVkFormat`: block layout of any `VkFormat`, read from libktx.
+- `KtxAstcParams.Mode` (`KtxPackAstcEncoderMode`), `NormalMap` and `ThreadCount`.
+- OpenGL upload: `KtxOpenGL.Load` and `Ktx2Texture.GLUpload`.
+- Vulkan upload: `KtxVulkanDeviceInfo` (`Create` with `vkGetInstanceProcAddr`, or `CreateFromLoadedLoader`), `Ktx2Texture.VkUpload`, `KtxVulkanTexture` (with `Destruct`), `KtxVulkanFunctions` and the Vulkan enums it needs.
+- WebGPU upload: `KtxWebGPU.Load`, `KtxWebGPU.GetTextureFormat`, `Ktx2Texture.WGPUUpload`, `WGPUTextureFormat`, `WGPUTextureUsage`.
+- `KtxException` (carries the `KtxErrorCode` and libktx's error string) and `KtxError.GetString`.
+- `KtxLogging` (native debug logging).
+- Console example `examples/RisKtx2.Example`.
+- `scripts/fetch-native.sh` / `scripts/fetch-native.ps1` download the native library from the ris-ktx2-cpp releases.
+- `NativeResolver.LibraryPath` and the `RIS_KTX2_NATIVE_PATH` environment variable to point at a native library, e.g. a local build.
+- CI runs the tests.
+
 ### Changed
 - The native C++ library moved to its own repository, [ris-ktx2-cpp](https://github.com/luka712/ris-ktx2-cpp). This repository now contains only the C# bindings.
+- Native binaries are no longer checked in; they are downloaded from the ris-ktx2-cpp releases (self-contained, one library per platform). Supported: Windows x64/arm64, Linux x64/arm64, macOS arm64.
+- Project renamed: `RisKtx2.Managed/RisKtx2/*` moved to the repository root (`RisKtx2.slnx`, `RisKtx2/`, `RisKtx2.Tests/`, `examples/`).
+- Native call failures throw `KtxException` (a subclass of `Exception`) instead of `Exception`.
+- `GetTextureFormatInfo(VkFormat)` supports every format libktx supports instead of five.
+- `DeflateZstd` / `DeflateZLIB` throw on failure instead of ignoring the error.
+- `KtxTextureCreateFlags` is a `[Flags]` enum.
+
+### Fixed
+- `ris_ktxAstcParams` layout now matches the native struct (`mode`, `normalMap`, `threadCount`).
+- `ris_ktxTextureCreateInfo` booleans are marshaled as `uint32_t`, `size_t` values as `nuint`.
+- Removed the binding for `ris_ktxTexture2_GetImageData`, which the native library does not export.
 
 ## [0.2.1] - {{YYYY-MM-DD}}
 
@@ -17,5 +45,3 @@
 
 ## [0.1.0] - 2026-05-25
 - Initial release.
-
-
