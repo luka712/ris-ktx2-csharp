@@ -17,7 +17,7 @@ public unsafe class Program
     private const int WINDOW_WIDTH = 800;
     private const int WINDOW_HEIGHT = 600;
     private const string WINDOW_TITLE = "RisKtx2 WebGPU Example";
-    private const string TEST_TEXTURE_PATH = "test.ktx2";
+    private static readonly string TEST_TEXTURE_PATH = Path.Combine(AppContext.BaseDirectory, "test.ktx2");
 
     #endregion
 
@@ -46,6 +46,7 @@ public unsafe class Program
 
     private uint _indexCount;
 
+    private PfnErrorCallback _errorCallback;
     private bool _bcFormatsSupported;
     private bool _astcFormatsSupported;
     private bool _etc2FormatsSupported;
@@ -104,6 +105,12 @@ public unsafe class Program
 
         // Request logical device with required features
         _device = RequestDevice();
+
+        // Print validation errors instead of failing silently (wgpu-native otherwise only panics later on the invalid object)
+        // (kept in a field: wgpu-native holds on to the callback, so it must not be garbage collected)
+        _errorCallback = new PfnErrorCallback((type, message, _) =>
+            Console.Error.WriteLine($"WebGPU {type} error: {SilkMarshal.PtrToString((nint)message)}"));
+        _wgpu.DeviceSetUncapturedErrorCallback(_device, _errorCallback, null);
 
         // Get command queue
         _queue = _wgpu.DeviceGetQueue(_device);
@@ -273,7 +280,20 @@ public unsafe class Program
             }
         }
 
-        var formatInfo = ktx2Texture.GetTextureFormatInfo(KtxTranscodeFormat.BC7_RGBA);
+        // Block layout of the (transcoded) format, read from libktx: 4x4/16 bytes for BC7, 1x1/4 bytes for RGBA8, ...
+        TextureFormatInfo formatInfo = ktx2Texture.FormatInfo
+            ?? throw new NotSupportedException($"Texture has no usable VkFormat: {ktx2Texture.VkFormat}");
+
+        // NOTE: Ktx2Texture.WGPUUpload is deliberately NOT used here. ris-ktx2-cpp is built against the current
+        // webgpu-native/webgpu-headers webgpu.h (WGPUStringView labels and proc names, 64-bit WGPUTextureUsage,
+        // renumbered enums). Silk.NET.WebGPU 2.23 and the wgpu-native it bundles use an older webgpu.h:
+        // wgpuGetProcAddress takes (device, const char*) and WGPUTextureDescriptor has a different layout, so
+        // KtxWebGPU.Load + WGPUUpload against this wgpu-native would call functions with the wrong ABI and crash.
+        // With an implementation built against the current header (recent wgpu-native or Dawn), the whole block
+        // below collapses to:
+        //     KtxWebGPU.Load(NativeLibrary.GetExport(wgpuLibrary, "wgpuGetProcAddress"));
+        //     var texture = ktx2Texture.WGPUUpload((IntPtr)_device, (IntPtr)_queue);
+        // KtxWebGPU.GetTextureFormat is a pure lookup (no WebGPU calls), so it is used, converted by name.
 
         // Create GPU texture descriptor
         var textureDescriptor = new TextureDescriptor
@@ -287,7 +307,7 @@ public unsafe class Program
             MipLevelCount = ktx2Texture.NumLevels,
             SampleCount = 1,
             Dimension = TextureDimension.Dimension2D,
-            Format = MapVkFormatToWebGPU(ktx2Texture.VkFormat),
+            Format = ToSilkTextureFormat(ktx2Texture.VkFormat),
             Usage = TextureUsage.TextureBinding | TextureUsage.CopyDst
         };
 
@@ -305,12 +325,13 @@ public unsafe class Program
             uint logicalWidth = Math.Max(1, ktx2Texture.Width >> (int)level);
             uint logicalHeight = Math.Max(1, ktx2Texture.Height >> (int)level);
 
-            // Round up to nearest 4x4 block for compressed formats
-            uint physicalWidth = (logicalWidth + formatInfo.BlockWidth - 1) & ~(formatInfo.BlockWidth - 1);
-            uint physicalHeight = (logicalHeight + formatInfo.BlockHeight - 1) & ~(formatInfo.BlockHeight - 1);
+            // Round up to whole blocks for block-compressed formats (a no-op for uncompressed formats)
+            uint blocksY = formatInfo.GetBlocksPerColumn(logicalHeight);
+            uint physicalWidth = formatInfo.GetBlocksPerRow(logicalWidth) * formatInfo.BlockWidth;
+            uint physicalHeight = blocksY * formatInfo.BlockHeight;
 
-            // BC7 format: 16 bytes per 4x4 block
-            uint bytesPerRow = physicalWidth * 4;
+            // One row of blocks, e.g. width / 4 * 16 bytes for BC7, width * 4 bytes for RGBA8
+            uint bytesPerRow = (uint)formatInfo.GetBytesPerRow(logicalWidth);
 
             // Define destination in texture
             var imageCopyTexture = new ImageCopyTexture
@@ -326,7 +347,7 @@ public unsafe class Program
             {
                 Offset = 0,
                 BytesPerRow = bytesPerRow,
-                RowsPerImage = physicalHeight, // Must be block-aligned
+                RowsPerImage = blocksY, // In blocks
             };
 
             // Define copy extent (must be block-aligned)
@@ -716,21 +737,21 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     #region Utility Methods
 
     /// <summary>
-    /// Maps Vulkan texture formats to WebGPU texture formats.
+    /// Maps a VkFormat to the Silk.NET.WebGPU texture format via KtxWebGPU.GetTextureFormat.
     /// </summary>
-    private static TextureFormat MapVkFormatToWebGPU(VkFormat format)
+    private static TextureFormat ToSilkTextureFormat(VkFormat vkFormat)
     {
-        return format switch
+        // ris_ktxGetWGPUTextureFormat returns values of the current webgpu.h. Silk.NET.WebGPU 2.23 numbers its
+        // TextureFormat enum after an older header (e.g. RGBA8Unorm is 0x12 there vs 0x16 here), so the value
+        // cannot be cast; the names match apart from casing, so convert by name.
+        WGPUTextureFormat format = KtxWebGPU.GetTextureFormat(vkFormat);
+        if (format == WGPUTextureFormat.Undefined ||
+            !Enum.TryParse(format.ToString(), ignoreCase: true, out TextureFormat silkFormat))
         {
-            VkFormat.R8G8B8A8_UNORM => TextureFormat.Rgba8Unorm,
-            VkFormat.R8G8B8A8_SRGB => TextureFormat.Rgba8UnormSrgb,
-            VkFormat.BC7_UNORM_BLOCK => TextureFormat.BC7RgbaUnorm,
-            VkFormat.BC7_SRGB_BLOCK => TextureFormat.BC7RgbaUnormSrgb,
-            VkFormat.BC3_UNORM_BLOCK => TextureFormat.BC3RgbaUnorm,
-            VkFormat.ASTC_4x4_UNORM_BLOCK => TextureFormat.Astc4x4Unorm,
-            VkFormat.ETC2_R8G8B8A8_UNORM_BLOCK => TextureFormat.Etc2Rgba8Unorm,
-            _ => throw new NotSupportedException($"Unsupported VkFormat: {format}")
-        };
+            throw new NotSupportedException($"No WebGPU texture format for VkFormat {vkFormat}");
+        }
+
+        return silkFormat;
     }
 
     /// <summary>
