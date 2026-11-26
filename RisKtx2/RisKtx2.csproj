@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -6,28 +6,43 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
-    
-    <!-- Optional: NuGet package metadata -->
+
+    <!-- NuGet package metadata -->
     <PackageId>RisKtx2</PackageId>
-    <Version>0.2.1</Version>
+    <Version>0.3.0</Version>
     <Authors>Erkapic Luka</Authors>
-    <Description>KTX2 texture loading library</Description>
+    <Description>KTX2 texture loading, writing, compression and transcoding for .NET (C# bindings for ris-ktx2-cpp / KTX-Software).</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/luka712/ris-ktx2-csharp</RepositoryUrl>
+
+    <!-- Version of the native ris-ktx2-cpp release the bindings are built against.
+         scripts/fetch-native.sh / fetch-native.ps1 download it into runtimes/<rid>/native/. -->
+    <RisKtx2NativeVersion>0.1.0</RisKtx2NativeVersion>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Copy to output directory for local development -->
-    <None Update="runtimes\win-x64\native\*.dll">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Update="runtimes\linux-x64\native\libris_ktx2.so">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
+    <!-- Native ris_ktx2 binaries (not tracked in git, see scripts/fetch-native.*).
+         Copied to the output for local development and packed as runtimes/<rid>/native/. -->
+    <None Include="runtimes\**\*"
+          Pack="true"
+          PackagePath="runtimes\"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\README.md" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>
-  <None Include="runtimes\**\*"
-        Pack="true"
-        PackagePath="runtimes\" />
-</ItemGroup>
+    <InternalsVisibleTo Include="RisKtx2.Tests" />
+  </ItemGroup>
+
+  <!-- A package without native binaries does not work: fail the pack instead of publishing it. -->
+  <Target Name="RisKtx2CheckNativeBinaries" BeforeTargets="GenerateNuspec" Condition="'$(RisKtx2SkipNativeCheck)' != 'true'">
+    <ItemGroup>
+      <_RisKtx2NativeBinary Include="runtimes\**\native\*.dll;runtimes\**\native\*.so;runtimes\**\native\*.dylib" />
+    </ItemGroup>
+    <Error Condition="'@(_RisKtx2NativeBinary)' == '' And '$(Configuration)' == 'Release'"
+           Text="No native ris_ktx2 binaries found in $(MSBuildProjectDirectory)/runtimes/. Run scripts/fetch-native.sh (or scripts/fetch-native.ps1) to download ris-ktx2-cpp v$(RisKtx2NativeVersion), or set RisKtx2SkipNativeCheck=true." />
+    <Warning Condition="'@(_RisKtx2NativeBinary)' == '' And '$(Configuration)' != 'Release'"
+             Text="No native ris_ktx2 binaries in runtimes/: the package will not work. Run scripts/fetch-native.sh (or .ps1), or point RIS_KTX2_NATIVE_PATH at a local ris-ktx2-cpp build when running." />
+  </Target>
 
 </Project>

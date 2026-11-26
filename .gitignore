@@ -428,3 +428,6 @@ FodyWeavers.xsd
 *.msm
 *.msp
 
+
+# Native ris_ktx2 binaries are downloaded from the ris-ktx2-cpp releases (scripts/fetch-native.*)
+RisKtx2/runtimes/

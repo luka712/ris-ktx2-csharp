@@ -44,9 +44,20 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # Download the prebuilt native ris_ktx2 binaries from the ris-ktx2-cpp releases.
+      # Set the repository variable RIS_KTX2_CPP_TAG to use another tag (e.g. a pre-release).
+      - name: Fetch native ris_ktx2
+        env:
+          RIS_KTX2_CPP_TAG: ${{ vars.RIS_KTX2_CPP_TAG }}
+        run: ./scripts/fetch-native.sh
+
       # Build
       - name: Build
         run: dotnet build ./RisKtx2.slnx --configuration Release
+
+      # Test (Linux x64 native binary)
+      - name: Test
+        run: dotnet test ./RisKtx2.Tests/RisKtx2.Tests.csproj --configuration Release --no-build
 
       # Pack with version from CHANGELOG.md
       - name: Pack
