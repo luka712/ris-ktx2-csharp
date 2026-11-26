@@ -157,6 +157,40 @@
         uint NumLevels { get; }
 
         /// <summary>
+        /// Gets the number of array layers. This is 1 for a texture that is not an array; use <see cref="IsArray"/> to tell them apart.
+        /// </summary>
+        uint NumLayers { get; }
+
+        /// <summary>
+        /// Gets whether the texture is an array texture.
+        /// </summary>
+        bool IsArray { get; }
+
+        /// <summary>
+        /// Gets the transfer function (OETF) of the images from the DFD.
+        /// <see cref="KhrDfTransfer.SRGB"/> means sRGB-encoded color, <see cref="KhrDfTransfer.LINEAR"/> means linear.
+        /// </summary>
+        KhrDfTransfer TransferFunction { get; }
+
+        /// <summary>
+        /// Gets the block layout of the texture's <see cref="VkFormat"/>, or null if the format is
+        /// <see cref="RisKtx2.VkFormat.UNDEFINED"/> (e.g. a Basis Universal texture that still needs transcoding).
+        /// </summary>
+        TextureFormatInfo? FormatInfo { get; }
+
+        /// <summary>
+        /// Serializes the texture to a complete KTX2 file in memory.
+        /// </summary>
+        /// <returns>The KTX2 file bytes.</returns>
+        byte[] WriteToMemory();
+
+        /// <summary>
+        /// Decodes ASTC block-compressed image data back to uncompressed RGBA8, in place.
+        /// The <see cref="VkFormat"/> becomes <c>R8G8B8A8_UNORM</c> or <c>R8G8B8A8_SRGB</c>, matching the transfer function.
+        /// </summary>
+        void DecodeAstc();
+
+        /// <summary>
         /// Gets the Vulkan format of the texture.
         /// </summary>
         VkFormat VkFormat { get; }

@@ -1,4 +1,7 @@
-﻿namespace RisKtx2
+﻿using System.Runtime.InteropServices;
+using RisKtx2.Native;
+
+namespace RisKtx2
 {
     /// <summary>
     /// Describes how a texture format is laid out in memory in terms of blocks.
@@ -128,6 +131,47 @@
         }
 
         /// <summary>
+        /// Gets the block layout of a Vulkan format from the native library (<c>ris_ktxGetFormatInfo</c>).
+        /// Every format libktx can create a texture with is supported.
+        /// </summary>
+        /// <param name="vkFormat">The format to describe.</param>
+        /// <returns>The <see cref="TextureFormatInfo"/>.</returns>
+        /// <exception cref="KtxException">
+        /// Thrown if <paramref name="vkFormat"/> is <see cref="VkFormat.UNDEFINED"/> or not supported by libktx.
+        /// </exception>
+        public static TextureFormatInfo FromVkFormat(VkFormat vkFormat)
+        {
+            NativeResolver.Setup();
+            KtxErrorCode errorCode = Native.RisKtx2.ris_ktxGetFormatInfo(vkFormat, out ris_ktxFormatInfo info);
+            if (errorCode != KtxErrorCode.KTX_SUCCESS)
+            {
+                throw new KtxException(errorCode, $"Failed to get format info for '{vkFormat}'.");
+            }
+
+            return new TextureFormatInfo(info.blockWidth, info.blockHeight, info.blockDepth, info.bytesPerBlock);
+        }
+
+        /// <summary>
+        /// Tries to get the block layout of a Vulkan format from the native library.
+        /// </summary>
+        /// <param name="vkFormat">The format to describe.</param>
+        /// <param name="formatInfo">Receives the format info, or null on failure.</param>
+        /// <returns>True on success, false if the format is undefined or not supported.</returns>
+        public static bool TryFromVkFormat(VkFormat vkFormat, out TextureFormatInfo? formatInfo)
+        {
+            NativeResolver.Setup();
+            KtxErrorCode errorCode = Native.RisKtx2.ris_ktxGetFormatInfo(vkFormat, out ris_ktxFormatInfo info);
+            formatInfo = errorCode == KtxErrorCode.KTX_SUCCESS
+                ? new TextureFormatInfo(info.blockWidth, info.blockHeight, info.blockDepth, info.bytesPerBlock)
+                : null;
+            return formatInfo != null;
+        }
+
+        /// <inheritdoc/>
+        public override string ToString() =>
+            $"{BlockWidth}x{BlockHeight}x{BlockDepth} block, {BytesPerBlock} bytes";
+
+        /// <summary>
         /// Predefined format info for BC7 compressed textures.
         /// </summary>
         public static TextureFormatInfo BC7 { get; } =
@@ -156,5 +200,17 @@
         /// </summary>
         public static TextureFormatInfo RGBA32 { get; } =
             new TextureFormatInfo(1, 1, 1, 4);
+    }
+
+    /// <summary>
+    /// Native mirror of <c>ris_ktxFormatInfo</c> (ris_ktxFormatInfo.hpp). Layout must match exactly.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct ris_ktxFormatInfo
+    {
+        public uint blockWidth;
+        public uint blockHeight;
+        public uint blockDepth;
+        public uint bytesPerBlock;
     }
 }

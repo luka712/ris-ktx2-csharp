@@ -89,8 +89,8 @@ namespace RisKtx2
                 numLevels = NumLevels,
                 numLayers = NumLayers,
                 numFaces = NumFaces,
-                isArray = IsArray,
-                generateMipmaps = GenerateMipmaps
+                isArray = IsArray ? 1u : 0u,
+                generateMipmaps = GenerateMipmaps ? 1u : 0u
             };
         }
     }
@@ -124,9 +124,9 @@ namespace RisKtx2
         internal uint numFaces;
 
         // Set to true if the texture is to be an array texture. Means OpenGL will use a GL_TEXTURE_*_ARRAY target. 
-        internal bool isArray;
+        internal uint isArray;
 
         //! Set to true if mipmaps should be generated for the texture when loading into a 3D API. 
-        internal bool generateMipmaps;
+        internal uint generateMipmaps;
     };
 }

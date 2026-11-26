@@ -36,7 +36,7 @@ public class Ktx2Texture : IKtx2Texture
         }
         else if (errorCode != KtxErrorCode.KTX_SUCCESS)
         {
-            throw new Exception($"Failed to load KTX texture from '{FilePath}'. Error code: {errorCode}");
+            throw new KtxException(errorCode, $"Failed to load KTX texture from '{FilePath}'.");
         }
 
         TexturePtr = texture;
@@ -72,6 +72,51 @@ public class Ktx2Texture : IKtx2Texture
     /// It takes a pointer to a native KTX texture object.
     /// </summary>
     /// <param name="texturePtr">The pointer.</param>
+    /// <summary>
+    /// Loads a KTX2 texture from the bytes of a .ktx2 file in memory (wraps <c>ris_ktxTexture2_CreateFromMemory</c>).
+    /// The bytes are only read during the call.
+    /// </summary>
+    /// <param name="data">The KTX2 file bytes.</param>
+    /// <param name="createFlags">The <see cref="KtxTextureCreateFlags"/>. By default, it is <c>TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT</c>.</param>
+    /// <exception cref="ArgumentException">Thrown if <paramref name="data"/> is empty.</exception>
+    /// <exception cref="KtxException">Thrown if the data is not a valid KTX2 file.</exception>
+    public Ktx2Texture(byte[] data,
+        KtxTextureCreateFlags createFlags = KtxTextureCreateFlags.TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT)
+        : this(CreateFromMemory(data, createFlags))
+    {
+    }
+
+    /// <summary>
+    /// Loads a KTX2 texture from the bytes of a .ktx2 file in memory (wraps <c>ris_ktxTexture2_CreateFromMemory</c>).
+    /// The bytes are only read during the call.
+    /// </summary>
+    /// <param name="data">The KTX2 file bytes.</param>
+    /// <param name="createFlags">The <see cref="KtxTextureCreateFlags"/>.</param>
+    /// <returns>The loaded texture.</returns>
+    /// <exception cref="ArgumentException">Thrown if <paramref name="data"/> is empty.</exception>
+    /// <exception cref="KtxException">Thrown if the data is not a valid KTX2 file.</exception>
+    public static Ktx2Texture FromMemory(ReadOnlySpan<byte> data,
+        KtxTextureCreateFlags createFlags = KtxTextureCreateFlags.TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT)
+    {
+        return new Ktx2Texture(CreateFromMemory(data, createFlags));
+    }
+
+    private static unsafe IntPtr CreateFromMemory(ReadOnlySpan<byte> data, KtxTextureCreateFlags createFlags)
+    {
+        if (data.IsEmpty)
+        {
+            throw new ArgumentException("The KTX2 data must not be empty.", nameof(data));
+        }
+
+        NativeResolver.Setup();
+        fixed (byte* bytes = data)
+        {
+            KtxErrorCode errorCode = ris_ktxTexture2_CreateFromMemory(bytes, (nuint)data.Length, createFlags, out IntPtr texture);
+            errorCode.ThrowIfFailed("Failed to load KTX texture from memory.");
+            return texture;
+        }
+    }
+
     internal Ktx2Texture(IntPtr texturePtr)
     {
         NativeResolver.Setup();
@@ -134,28 +179,21 @@ public class Ktx2Texture : IKtx2Texture
         KtxErrorCode errorCode = ris_ktxTexture2_CreateCopy(TexturePtr, out IntPtr texturePtr);
         if (errorCode != KtxErrorCode.KTX_SUCCESS)
         {
-            throw new Exception($"Failed to create a copy of the KTX texture. Error code: {errorCode}");
+            throw new KtxException(errorCode, $"Failed to create a copy of the KTX texture.");
         }
 
         return new Ktx2Texture(texturePtr);
     }
 
     /// <summary>
-    /// Get a TextureFormatInfo instance based on the provided KtxTranscodeFormat.
+    /// Gets the block layout of a Vulkan format from the native library (<c>ris_ktxGetFormatInfo</c>).
     /// </summary>
-    /// <param name="format">The <see cref="KtxTranscodeFormat"/>.</param>
+    /// <param name="format">The <see cref="VkFormat"/>.</param>
     /// <returns>The <see cref="TextureFormatInfo"/>.</returns>
+    /// <exception cref="KtxException">Thrown if the format is undefined or not supported by libktx.</exception>
     public TextureFormatInfo GetTextureFormatInfo(VkFormat format)
     {
-        return format switch
-        {
-            VkFormat.BC7_UNORM_BLOCK => TextureFormatInfo.BC7,
-            VkFormat.ETC2_R8G8B8A8_UNORM_BLOCK => TextureFormatInfo.ETC2_RGBA,
-            VkFormat.BC3_UNORM_BLOCK => TextureFormatInfo.BC3,
-            VkFormat.ASTC_4x4_UNORM_BLOCK => TextureFormatInfo.ASTC_4X4_RGBA,
-            VkFormat.R8G8B8A8_UNORM => TextureFormatInfo.RGBA32,
-            _ => throw new NotImplementedException()
-        };
+        return TextureFormatInfo.FromVkFormat(format);
     }
 
     /// <summary>
@@ -191,7 +229,7 @@ public class Ktx2Texture : IKtx2Texture
 
         if (errorCode != KtxErrorCode.KTX_SUCCESS)
         {
-            throw new Exception($"Failed to transcode KTX texture. Error code: {errorCode}");
+            throw new KtxException(errorCode, $"Failed to transcode KTX texture.");
         }
     }
 
@@ -203,7 +241,8 @@ public class Ktx2Texture : IKtx2Texture
             throw new ArgumentOutOfRangeException(nameof(compressionLevel), "Compression level must be in the range 1-9.");
         }
         
-        ris_ktxTexture2_DeflateZLIB(TexturePtr, compressionLevel);
+        ris_ktxTexture2_DeflateZLIB(TexturePtr, compressionLevel)
+            .ThrowIfFailed($"Failed to deflate KTX texture with ZLIB level {compressionLevel}.");
     }
 
     /// <inheritdoc/>
@@ -214,7 +253,8 @@ public class Ktx2Texture : IKtx2Texture
             throw new ArgumentOutOfRangeException(nameof(compressionLevel), "Compression level must be in the range 1-22.");
         }
         
-        ris_ktxTexture2_DeflateZstd(TexturePtr, compressionLevel);
+        ris_ktxTexture2_DeflateZstd(TexturePtr, compressionLevel)
+            .ThrowIfFailed($"Failed to deflate KTX texture with Zstd level {compressionLevel}.");
     }
 
     /// <summary>
@@ -270,7 +310,7 @@ public class Ktx2Texture : IKtx2Texture
     /// </exception>
     public void SetImageFromMemory(uint level, uint layer, uint faceSlice, IntPtr src, ulong srcSize)
     {
-        KtxErrorCode errorCode = ris_ktxTexture2_SetImageFromMemory(TexturePtr, level, layer, faceSlice, src, srcSize);
+        KtxErrorCode errorCode = ris_ktxTexture2_SetImageFromMemory(TexturePtr, level, layer, faceSlice, src, (nuint)srcSize);
 
         if (errorCode == KtxErrorCode.KTX_INVALID_OPERATION)
         {
@@ -293,11 +333,10 @@ public class Ktx2Texture : IKtx2Texture
     /// <returns>The offset.</returns>
     public ulong GetImageOffset(uint level, uint layer, uint faceSlice)
     {
-        ulong offset;
-        KtxErrorCode errorCode = ris_ktxTexture2_GetImageOffset(TexturePtr, level, layer, faceSlice, out offset);
+        KtxErrorCode errorCode = ris_ktxTexture2_GetImageOffset(TexturePtr, level, layer, faceSlice, out nuint offset);
         if (errorCode != KtxErrorCode.KTX_SUCCESS)
         {
-            throw new Exception($"Failed to get image offset for KTX texture. Error code: {errorCode}");
+            throw new KtxException(errorCode, $"Failed to get image offset for KTX texture.");
         }
 
         return offset;
@@ -306,7 +345,7 @@ public class Ktx2Texture : IKtx2Texture
     /// <inheritdoc/>
     public IntPtr GetTextureData(ulong offset = 0)
     {
-        return ris_ktxTexture2_GetData(TexturePtr) + (int)offset;
+        return ris_ktxTexture2_GetData(TexturePtr) + (nint)offset;
     }
 
     /// <inheritdoc/>
@@ -328,7 +367,7 @@ public class Ktx2Texture : IKtx2Texture
         KtxErrorCode errorCode = ris_ktxTexture2_WriteToNamedFile(TexturePtr, filePath);
         if (errorCode != KtxErrorCode.KTX_SUCCESS)
         {
-            throw new Exception($"Failed to write KTX texture to file '{filePath}'. Error code: {errorCode}");
+            throw new KtxException(errorCode, $"Failed to write KTX texture to file '{filePath}'.");
         }
     }
 
@@ -343,7 +382,7 @@ public class Ktx2Texture : IKtx2Texture
 
             if (result != KtxErrorCode.KTX_SUCCESS)
             {
-                throw new Exception($"Failed to compress KTX texture with basis parameters. Error code: {result}");
+                throw new KtxException(result, $"Failed to compress KTX texture with basis parameters.");
             }
         }
     }
@@ -360,7 +399,7 @@ public class Ktx2Texture : IKtx2Texture
 
         if (result != KtxErrorCode.KTX_SUCCESS)
         {
-            throw new Exception($"Failed to compress KTX texture with quality {quality}. Error code: {result}");
+            throw new KtxException(result, $"Failed to compress KTX texture with quality {quality}.");
         }
     }
 
@@ -385,7 +424,7 @@ public class Ktx2Texture : IKtx2Texture
         var result = ris_ktxTexture2_CompressAstc(TexturePtr, quality);
         if (result != KtxErrorCode.KTX_SUCCESS)
         {
-            throw new Exception($"Failed to compress KTX texture with quality {quality}. Error code: {result}");
+            throw new KtxException(result, $"Failed to compress KTX texture with quality {quality}.");
         }
     }
 
@@ -415,7 +454,7 @@ public class Ktx2Texture : IKtx2Texture
 
             if (result != KtxErrorCode.KTX_SUCCESS)
             {
-                throw new Exception($"Failed to compress KTX texture with astc parameters. Error code: {result}");
+                throw new KtxException(result, $"Failed to compress KTX texture with astc parameters.");
             }
         }
     }
@@ -430,6 +469,141 @@ public class Ktx2Texture : IKtx2Texture
 
     /// <inheritdoc/>
     public KhrDfModel ColorModel => ris_ktxTexture2_GetColorModel_e(TexturePtr);
+
+    /// <inheritdoc/>
+    public uint NumLayers => ris_ktxTexture2_GetNumLayers(TexturePtr);
+
+    /// <inheritdoc/>
+    public bool IsArray => ris_ktxTexture2_IsArray(TexturePtr);
+
+    /// <inheritdoc/>
+    public KhrDfTransfer TransferFunction => ris_ktxTexture2_GetTransferFunction_e(TexturePtr);
+
+    /// <inheritdoc/>
+    public TextureFormatInfo? FormatInfo =>
+        TextureFormatInfo.TryFromVkFormat(VkFormat, out TextureFormatInfo? info) ? info : null;
+
+    /// <inheritdoc/>
+    public byte[] WriteToMemory()
+    {
+        KtxErrorCode errorCode = ris_ktxTexture2_WriteToMemory(TexturePtr, out IntPtr bytes, out nuint size);
+        try
+        {
+            errorCode.ThrowIfFailed("Failed to write KTX texture to memory.");
+            if (size > int.MaxValue)
+            {
+                throw new InvalidOperationException($"The KTX2 data ({size} bytes) is too large for a byte array.");
+            }
+
+            var data = new byte[(int)size];
+            Marshal.Copy(bytes, data, 0, (int)size);
+            return data;
+        }
+        finally
+        {
+            ris_ktxTexture2_FreeMemory(bytes);
+        }
+    }
+
+    /// <inheritdoc/>
+    public void DecodeAstc()
+    {
+        ris_ktxTexture2_DecodeAstc(TexturePtr).ThrowIfFailed("Failed to decode ASTC texture.");
+    }
+
+    /// <summary>
+    /// Creates an OpenGL {,ES} texture object and uploads all images of the texture (wraps <c>ris_ktxTexture2_GLUpload</c>).
+    /// Requires a current OpenGL context and a prior <see cref="KtxOpenGL.Load(IntPtr)"/>.
+    /// Does not transcode: call <see cref="TranscodeBasis"/> first if <see cref="NeedsTranscoding"/> is true.
+    /// A texture with one level needs <c>GL_TEXTURE_MIN_FILTER</c> set to <c>GL_LINEAR</c> before it can be sampled.
+    /// </summary>
+    /// <param name="glTexture">Receives the GL texture name.</param>
+    /// <param name="glTarget">Receives the GL target, e.g. <c>GL_TEXTURE_2D</c> (0x0DE1) or <c>GL_TEXTURE_2D_ARRAY</c> (0x8C1A).</param>
+    /// <exception cref="KtxException">Thrown on failure; for <see cref="KtxErrorCode.KTX_GL_ERROR"/> the message contains the GL error.</exception>
+    public void GLUpload(out uint glTexture, out uint glTarget)
+    {
+        glTexture = 0;
+        GLUploadCore(ref glTexture, out glTarget);
+    }
+
+    /// <summary>
+    /// Uploads all images of the texture to an OpenGL {,ES} texture object (wraps <c>ris_ktxTexture2_GLUpload</c>).
+    /// </summary>
+    /// <param name="existingTexture">An existing GL texture name to upload into.</param>
+    /// <param name="glTarget">Receives the GL target.</param>
+    /// <exception cref="KtxException">Thrown on failure; for <see cref="KtxErrorCode.KTX_GL_ERROR"/> the message contains the GL error.</exception>
+    public void GLUpload(uint existingTexture, out uint glTarget)
+    {
+        if (existingTexture == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(existingTexture), "Use GLUpload(out glTexture, out glTarget) to create a new texture.");
+        }
+
+        GLUploadCore(ref existingTexture, out glTarget);
+    }
+
+    private void GLUploadCore(ref uint glTexture, out uint glTarget)
+    {
+        KtxErrorCode errorCode = ris_ktxTexture2_GLUpload(TexturePtr, ref glTexture, out glTarget, out uint glError);
+        if (errorCode == KtxErrorCode.KTX_GL_ERROR)
+        {
+            throw new KtxException(errorCode, $"Failed to upload KTX texture to OpenGL. GL error: 0x{glError:X4}.");
+        }
+
+        errorCode.ThrowIfFailed("Failed to upload KTX texture to OpenGL.");
+    }
+
+    /// <summary>
+    /// Creates a Vulkan image and uploads all images of the texture (wraps <c>ris_ktxTexture2_VkUpload</c>):
+    /// optimal tiling, sampled usage, final layout <see cref="VkImageLayout.SHADER_READ_ONLY_OPTIMAL"/>.
+    /// Blocks until the upload finished. Does not transcode: call <see cref="TranscodeBasis"/> first if needed.
+    /// </summary>
+    /// <param name="deviceInfo">The device info.</param>
+    /// <returns>The created image. Free it with <see cref="KtxVulkanTexture.Destruct"/>.</returns>
+    /// <exception cref="KtxException">Thrown on failure, e.g. <see cref="KtxErrorCode.KTX_INVALID_OPERATION"/> if the device does not support the format.</exception>
+    public KtxVulkanTexture VkUpload(KtxVulkanDeviceInfo deviceInfo)
+    {
+        ArgumentNullException.ThrowIfNull(deviceInfo);
+        ris_ktxTexture2_VkUpload(TexturePtr, deviceInfo.Handle, out KtxVulkanTexture vkTexture)
+            .ThrowIfFailed("Failed to upload KTX texture to Vulkan.");
+        return vkTexture;
+    }
+
+    /// <summary>
+    /// Creates a Vulkan image with the given tiling, usage and final layout and uploads all images of the texture
+    /// (wraps <c>ris_ktxTexture2_VkUploadEx</c>). <see cref="VkImageUsageFlags.TRANSFER_DST"/> is added by libktx.
+    /// </summary>
+    /// <param name="deviceInfo">The device info.</param>
+    /// <param name="tiling">The image tiling.</param>
+    /// <param name="usageFlags">The image usage.</param>
+    /// <param name="finalLayout">The layout the image is left in.</param>
+    /// <returns>The created image. Free it with <see cref="KtxVulkanTexture.Destruct"/>.</returns>
+    /// <exception cref="KtxException">Thrown on failure.</exception>
+    public KtxVulkanTexture VkUpload(KtxVulkanDeviceInfo deviceInfo, VkImageTiling tiling,
+        VkImageUsageFlags usageFlags, VkImageLayout finalLayout)
+    {
+        ArgumentNullException.ThrowIfNull(deviceInfo);
+        ris_ktxTexture2_VkUploadEx(TexturePtr, deviceInfo.Handle, out KtxVulkanTexture vkTexture, tiling, usageFlags, finalLayout)
+            .ThrowIfFailed("Failed to upload KTX texture to Vulkan.");
+        return vkTexture;
+    }
+
+    /// <summary>
+    /// Creates a WebGPU texture and uploads all images of the texture (wraps <c>ris_ktxTexture2_WGPUUpload</c>).
+    /// Requires <see cref="KtxWebGPU.Load"/>. Does not transcode: call <see cref="TranscodeBasis"/> first if needed.
+    /// The texture is always 2D with <c>depthOrArrayLayers = layers * faces</c>; pick a 2D, 2D-array or cube view.
+    /// </summary>
+    /// <param name="device">The <c>WGPUDevice</c>.</param>
+    /// <param name="queue">The <c>WGPUQueue</c> of <paramref name="device"/>.</param>
+    /// <param name="usage">Texture usage. <see cref="WGPUTextureUsage.None"/> selects CopyDst | TextureBinding; CopyDst is always added.</param>
+    /// <returns>The created <c>WGPUTexture</c>. Release it with <c>wgpuTextureRelease</c>.</returns>
+    /// <exception cref="KtxException">Thrown on failure, e.g. <see cref="KtxErrorCode.KTX_UNSUPPORTED_TEXTURE_TYPE"/> if the format has no WebGPU equivalent.</exception>
+    public IntPtr WGPUUpload(IntPtr device, IntPtr queue, WGPUTextureUsage usage = WGPUTextureUsage.None)
+    {
+        ris_ktxTexture2_WGPUUpload(TexturePtr, device, queue, usage, out IntPtr texture)
+            .ThrowIfFailed("Failed to upload KTX texture to WebGPU.");
+        return texture;
+    }
 
     /// <inheritdoc/>
     public void Dispose()

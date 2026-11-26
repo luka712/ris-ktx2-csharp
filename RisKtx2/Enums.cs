@@ -60,6 +60,7 @@
     /// <summary>
     /// The KtxTextureCreateFlags enumeration defines flags that can be used to control the behavior of texture creation when loading KTX files.
     /// </summary>
+    [Flags]
     public enum KtxTextureCreateFlags : uint
     {
         /// <summary>

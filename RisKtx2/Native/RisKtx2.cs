@@ -6,9 +6,9 @@ namespace RisKtx2.Native
     /// Provides P/Invoke signatures for interacting with the native KTX2 texture handling functions 
     /// in the Ris Texture Toolkit native library.
     /// </summary>
-    internal static class RisKtx2
+    internal static partial class RisKtx2
     {
-        private const string DLL_NAME = "ris_ktx2";
+        internal const string DLL_NAME = "ris_ktx2";
 
         #region Texture Creation and Loading
 
@@ -35,6 +35,21 @@ namespace RisKtx2.Native
         [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
         internal static extern KtxErrorCode ris_ktxTexture2_CreateFromNamedFile(
             string fileName,
+            KtxTextureCreateFlags flags,
+            out IntPtr outTexture);
+
+        /// <summary>
+        /// Creates a KTX2 texture from KTX2 file bytes in memory. The bytes are only read during the call.
+        /// </summary>
+        /// <param name="bytes">Pointer to the KTX2 file bytes.</param>
+        /// <param name="size">Number of bytes.</param>
+        /// <param name="flags">The texture creation flags.</param>
+        /// <param name="outTexture">The output texture pointer.</param>
+        /// <returns>The error code indicating success or failure.</returns>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern unsafe KtxErrorCode ris_ktxTexture2_CreateFromMemory(
+            byte* bytes,
+            nuint size,
             KtxTextureCreateFlags flags,
             out IntPtr outTexture);
 
@@ -70,6 +85,7 @@ namespace RisKtx2.Native
         /// <param name="texture">The texture pointer.</param>
         /// <returns>True if the texture needs transcoding, false otherwise.</returns>
         [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool ris_ktxTexture2_NeedsTranscoding(IntPtr texture);
 
         #endregion
@@ -115,6 +131,14 @@ namespace RisKtx2.Native
         internal static extern KtxErrorCode ris_ktxTexture2_CompressAstcEx(IntPtr texture, IntPtr astcParams);
 
         /// <summary>
+        /// Decodes ASTC block-compressed image data back to uncompressed RGBA8, in place.
+        /// </summary>
+        /// <param name="texture">The texture pointer.</param>
+        /// <returns>The error code indicating success or failure.</returns>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxTexture2_DecodeAstc(IntPtr texture);
+
+        /// <summary>
         /// Deflate the data in a ktxTexture2 object using miniz (ZLIB).
         /// The texture's levelIndex, dataSize, DFD, data pointer, and supercompressionScheme
         /// will all be updated after successful deflation to reflect the deflated data.
@@ -155,13 +179,6 @@ namespace RisKtx2.Native
         [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
         internal static extern IntPtr ris_ktxTexture2_GetData(IntPtr texture);
 
-        /// <summary>
-        /// Gets a pointer to the image data for the texture.
-        /// </summary>
-        /// <param name="texture">The texture pointer.</param>
-        /// <returns>Pointer to the image data.</returns>
-        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern IntPtr ris_ktxTexture2_GetImageData(IntPtr texture);
 
         /// <summary>
         /// Gets the size of the texture data in bytes.
@@ -169,7 +186,7 @@ namespace RisKtx2.Native
         /// <param name="texture">The texture pointer.</param>
         /// <returns>The data size.</returns>
         [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern ulong ris_ktxTexture2_GetDataSize(IntPtr texture);
+        internal static extern nuint ris_ktxTexture2_GetDataSize(IntPtr texture);
 
         [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
         internal static extern IntPtr ris_ktxTexture2_GetPData(IntPtr texture);
@@ -191,7 +208,7 @@ namespace RisKtx2.Native
             uint layer,
             uint faceSlice,
             IntPtr src,
-            ulong srcSize);
+            nuint srcSize);
 
         /// <summary>
         /// Gets the offset of the image data for a specific level, layer, and face/slice.
@@ -208,7 +225,7 @@ namespace RisKtx2.Native
             uint level,
             uint layer,
             uint faceSlice,
-            out ulong offset);
+            out nuint offset);
 
         /// <summary>
         /// Gets the size of the image data for a specific mipmap level.
@@ -217,7 +234,7 @@ namespace RisKtx2.Native
         /// <param name="level">The mipmap level.</param>
         /// <returns>The size of the image data in bytes.</returns>
         [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern ulong ris_ktxTexture2_GetImageSize(IntPtr texture, uint level);
+        internal static extern nuint ris_ktxTexture2_GetImageSize(IntPtr texture, uint level);
 
         [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
         internal static extern uint ris_ktxTexture2_GetRowPitch(IntPtr texture, uint level);
@@ -276,6 +293,27 @@ namespace RisKtx2.Native
             IntPtr texture,
             string filename);
 
+        /// <summary>
+        /// Serializes the texture to a newly allocated memory block holding a complete KTX2 file.
+        /// The block must be released with <see cref="ris_ktxTexture2_FreeMemory"/>.
+        /// </summary>
+        /// <param name="texture">The texture pointer.</param>
+        /// <param name="outBytes">Receives the allocated bytes.</param>
+        /// <param name="outSize">Receives the number of bytes.</param>
+        /// <returns>The error code indicating success or failure.</returns>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxTexture2_WriteToMemory(
+            IntPtr texture,
+            out IntPtr outBytes,
+            out nuint outSize);
+
+        /// <summary>
+        /// Frees a memory block returned by <see cref="ris_ktxTexture2_WriteToMemory"/>. Null is ignored.
+        /// </summary>
+        /// <param name="bytes">The block to free.</param>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void ris_ktxTexture2_FreeMemory(IntPtr bytes);
+
         #endregion
 
         #region Resource Management
@@ -306,6 +344,94 @@ namespace RisKtx2.Native
         /// <returns>The Vulkan format.</returns>
         [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
         internal static extern VkFormat ris_ktxTexture2_GetVkFormat(IntPtr texture);
+
+        /// <summary>
+        /// Gets the number of array layers (1 for a texture that is not an array).
+        /// </summary>
+        /// <param name="texture">The texture pointer.</param>
+        /// <returns>The number of array layers.</returns>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern uint ris_ktxTexture2_GetNumLayers(IntPtr texture);
+
+        /// <summary>
+        /// Checks whether the texture is an array texture.
+        /// </summary>
+        /// <param name="texture">The texture pointer.</param>
+        /// <returns>True if the texture is an array texture.</returns>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool ris_ktxTexture2_IsArray(IntPtr texture);
+
+        /// <summary>
+        /// Gets the transfer function (OETF) of the texture from its DFD.
+        /// </summary>
+        /// <param name="texture">The texture pointer.</param>
+        /// <returns>The transfer function.</returns>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KhrDfTransfer ris_ktxTexture2_GetTransferFunction_e(IntPtr texture);
+
+        /// <summary>
+        /// Gets the block layout of a Vulkan format.
+        /// </summary>
+        /// <param name="vkFormat">The format.</param>
+        /// <param name="outInfo">Receives the block layout.</param>
+        /// <returns>The error code indicating success or failure.</returns>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxGetFormatInfo(VkFormat vkFormat, out ris_ktxFormatInfo outInfo);
+
+        #endregion
+
+        #region OpenGL Upload
+
+        /// <summary>
+        /// Loads the OpenGL function pointers needed by <see cref="ris_ktxTexture2_GLUpload"/>.
+        /// </summary>
+        /// <param name="pfnGLGetProcAddress">Native pointer to a <c>void* (*)(const char*)</c> proc-address function.</param>
+        /// <returns>The error code indicating success or failure.</returns>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxLoadOpenGL(IntPtr pfnGLGetProcAddress);
+
+        /// <summary>
+        /// Creates (or reuses) an OpenGL texture object and uploads all images of the texture.
+        /// </summary>
+        /// <param name="texture">The texture pointer.</param>
+        /// <param name="glTexture">In: existing GL texture name or 0. Out: the GL texture name.</param>
+        /// <param name="glTarget">Receives the GL target.</param>
+        /// <param name="glError">Receives the GL error when the result is KTX_GL_ERROR.</param>
+        /// <returns>The error code indicating success or failure.</returns>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxTexture2_GLUpload(
+            IntPtr texture,
+            ref uint glTexture,
+            out uint glTarget,
+            out uint glError);
+
+        #endregion
+
+        #region Errors and Logging
+
+        /// <summary>
+        /// Gets a static, human-readable string for a KTX error code. Do not free it.
+        /// </summary>
+        /// <param name="error">The error code.</param>
+        /// <returns>Pointer to a null-terminated string.</returns>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr ris_ktxErrorString(KtxErrorCode error);
+
+        /// <summary>
+        /// Enables debug logging to a file. Null selects the default file "ris_ktx2.log".
+        /// </summary>
+        /// <param name="logFilePath">The log file path, or null.</param>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void ris_ktxTexture2_EnableLogging(string? logFilePath);
+
+        /// <summary>
+        /// Checks whether debug logging is enabled.
+        /// </summary>
+        /// <returns>True if logging is enabled.</returns>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool ris_ktxTexture2_IsLoggingEnabled();
 
         #endregion
     }
