@@ -363,6 +363,23 @@ namespace RisKtx2.Native
         internal static extern bool ris_ktxTexture2_IsArray(IntPtr texture);
 
         /// <summary>
+        /// Gets the number of faces (6 for a cube map, 1 otherwise; 0 if <paramref name="texture"/> is zero).
+        /// </summary>
+        /// <param name="texture">The texture pointer.</param>
+        /// <returns>The number of faces.</returns>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern uint ris_ktxTexture2_GetNumFaces(IntPtr texture);
+
+        /// <summary>
+        /// Checks whether the texture is a cube map.
+        /// </summary>
+        /// <param name="texture">The texture pointer.</param>
+        /// <returns>True if the texture is a cube map; false otherwise or if <paramref name="texture"/> is zero.</returns>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool ris_ktxTexture2_IsCubemap(IntPtr texture);
+
+        /// <summary>
         /// Gets the transfer function (OETF) of the texture from its DFD.
         /// </summary>
         /// <param name="texture">The texture pointer.</param>

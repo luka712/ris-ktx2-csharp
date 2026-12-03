@@ -270,7 +270,7 @@ public class Ktx2Texture : IKtx2Texture
     /// </param>
     /// <param name="faceSlice">
     /// The face or slice of the texture to set the image data for.
-    /// For cubemap textures, this corresponds to the specific face (e.g., positive X, negative X, positive Y, etc.).
+    /// For cube maps this is the face index: 0 = +X, 1 = -X, 2 = +Y, 3 = -Y, 4 = +Z, 5 = -Z.
     /// </param>
     /// <param name="src">The source data.</param>
     /// <param name="srcSize">The source data size.</param>
@@ -301,7 +301,7 @@ public class Ktx2Texture : IKtx2Texture
     /// </param>
     /// <param name="faceSlice">
     /// The face or slice of the texture to set the image data for.
-    /// For cubemap textures, this corresponds to the specific face (e.g., positive X, negative X, positive Y, etc.).
+    /// For cube maps this is the face index: 0 = +X, 1 = -X, 2 = +Y, 3 = -Y, 4 = +Z, 5 = -Z.
     /// </param>
     /// <param name="src">The source data pointer.</param>
     /// <param name="srcSize">The source data size.</param>
@@ -477,6 +477,12 @@ public class Ktx2Texture : IKtx2Texture
     public bool IsArray => ris_ktxTexture2_IsArray(TexturePtr);
 
     /// <inheritdoc/>
+    public uint NumFaces => ris_ktxTexture2_GetNumFaces(TexturePtr);
+
+    /// <inheritdoc/>
+    public bool IsCubemap => ris_ktxTexture2_IsCubemap(TexturePtr);
+
+    /// <inheritdoc/>
     public KhrDfTransfer TransferFunction => ris_ktxTexture2_GetTransferFunction_e(TexturePtr);
 
     /// <inheritdoc/>
@@ -516,9 +522,11 @@ public class Ktx2Texture : IKtx2Texture
     /// Requires a current OpenGL context and a prior <see cref="KtxOpenGL.Load(IntPtr)"/>.
     /// Does not transcode: call <see cref="TranscodeBasis"/> first if <see cref="NeedsTranscoding"/> is true.
     /// A texture with one level needs <c>GL_TEXTURE_MIN_FILTER</c> set to <c>GL_LINEAR</c> before it can be sampled.
+    /// Cube maps use <c>GL_TEXTURE_CUBE_MAP</c> (0x8513); cube arrays use <c>GL_TEXTURE_CUBE_MAP_ARRAY</c> (0x9009).
+    /// Face order is +X, -X, +Y, -Y, +Z, -Z.
     /// </summary>
     /// <param name="glTexture">Receives the GL texture name.</param>
-    /// <param name="glTarget">Receives the GL target, e.g. <c>GL_TEXTURE_2D</c> (0x0DE1) or <c>GL_TEXTURE_2D_ARRAY</c> (0x8C1A).</param>
+    /// <param name="glTarget">Receives the GL target, e.g. <c>GL_TEXTURE_2D</c> (0x0DE1), <c>GL_TEXTURE_2D_ARRAY</c> (0x8C1A) or <c>GL_TEXTURE_CUBE_MAP</c> (0x8513).</param>
     /// <exception cref="KtxException">Thrown on failure; for <see cref="KtxErrorCode.KTX_GL_ERROR"/> the message contains the GL error.</exception>
     public void GLUpload(out uint glTexture, out uint glTarget)
     {
@@ -554,7 +562,8 @@ public class Ktx2Texture : IKtx2Texture
     }
 
     /// <summary>
-    /// Creates a Vulkan image and uploads all images of the texture (wraps <c>ris_ktxTexture2_VkUpload</c>):
+    /// Creates a Vulkan image and uploads all images of the texture (wraps <c>ris_ktxTexture2_VkUpload</c>),
+    /// including cube maps and cube arrays (the image view type is in <see cref="KtxVulkanTexture.ViewType"/>):
     /// optimal tiling, sampled usage, final layout <see cref="VkImageLayout.SHADER_READ_ONLY_OPTIMAL"/>.
     /// Blocks until the upload finished. Does not transcode: call <see cref="TranscodeBasis"/> first if needed.
     /// </summary>
@@ -591,13 +600,16 @@ public class Ktx2Texture : IKtx2Texture
     /// <summary>
     /// Creates a WebGPU texture and uploads all images of the texture (wraps <c>ris_ktxTexture2_WGPUUpload</c>).
     /// Requires <see cref="KtxWebGPU.Load"/>. Does not transcode: call <see cref="TranscodeBasis"/> first if needed.
-    /// The texture is always 2D with <c>depthOrArrayLayers = layers * faces</c>; pick a 2D, 2D-array or cube view.
+    /// The texture is always 2D: a regular texture uses <c>depthOrArrayLayers = 1</c>, a 2D array uses the layer count,
+    /// and a cube map uses <c>depthOrArrayLayers = 6</c> with the binding view dimension set to Cube.
+    /// Faces are written at <c>origin.z = face</c> in +X, -X, +Y, -Y, +Z, -Z order.
+    /// Cube arrays, 1D and 3D textures are not supported.
     /// </summary>
     /// <param name="device">The <c>WGPUDevice</c>.</param>
     /// <param name="queue">The <c>WGPUQueue</c> of <paramref name="device"/>.</param>
     /// <param name="usage">Texture usage. <see cref="WGPUTextureUsage.None"/> selects CopyDst | TextureBinding; CopyDst is always added.</param>
     /// <returns>The created <c>WGPUTexture</c>. Release it with <c>wgpuTextureRelease</c>.</returns>
-    /// <exception cref="KtxException">Thrown on failure, e.g. <see cref="KtxErrorCode.KTX_UNSUPPORTED_TEXTURE_TYPE"/> if the format has no WebGPU equivalent.</exception>
+    /// <exception cref="KtxException">Thrown on failure, e.g. <see cref="KtxErrorCode.KTX_UNSUPPORTED_TEXTURE_TYPE"/> if the format has no WebGPU equivalent, the texture is 1D or 3D, or it is a cube array.</exception>
     public IntPtr WGPUUpload(IntPtr device, IntPtr queue, WGPUTextureUsage usage = WGPUTextureUsage.None)
     {
         ris_ktxTexture2_WGPUUpload(TexturePtr, device, queue, usage, out IntPtr texture)

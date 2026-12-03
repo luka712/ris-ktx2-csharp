@@ -167,6 +167,16 @@
         bool IsArray { get; }
 
         /// <summary>
+        /// Gets the number of faces. This is 6 for a cube map and 1 otherwise.
+        /// </summary>
+        uint NumFaces { get; }
+
+        /// <summary>
+        /// Gets whether the texture is a cube map.
+        /// </summary>
+        bool IsCubemap { get; }
+
+        /// <summary>
         /// Gets the transfer function (OETF) of the images from the DFD.
         /// <see cref="KhrDfTransfer.SRGB"/> means sRGB-encoded color, <see cref="KhrDfTransfer.LINEAR"/> means linear.
         /// </summary>

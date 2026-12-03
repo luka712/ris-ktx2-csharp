@@ -4,7 +4,7 @@ namespace RisKtx2;
 
 /// <summary>
 /// WebGPU support (ris_ktxWebGPU.hpp): load the WebGPU functions and map Vulkan formats to WebGPU formats.
-/// Upload with <see cref="Ktx2Texture.WGPUUpload"/>.
+/// Upload 2D textures, 2D arrays and cube maps with <see cref="Ktx2Texture.WGPUUpload"/> (cube arrays are not supported).
 /// </summary>
 /// <remarks>
 /// ris_ktx2 does not link any WebGPU implementation. Pass the native <c>wgpuGetProcAddress</c> export of your

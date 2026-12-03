@@ -3,8 +3,9 @@
 namespace RisKtx2
 {
     /// <summary>
-    /// The KTX2 create info structure.
-    /// Used to describe and create the KTX2 texture object.
+    /// Parameters for <see cref="Ktx2Texture(KtxTextureCreateInfo, KtxTextureCreateStorage)"/>,
+    /// which creates an empty 2D texture, 2D texture array, cube map or (at the KTX level) cube array.
+    /// Fill each image with <see cref="Ktx2Texture.SetImageFromMemory(uint, uint, uint, byte[], uint)"/>.
     /// </summary>
     public struct KtxTextureCreateInfo
     {
@@ -58,13 +59,18 @@ namespace RisKtx2
         public uint NumLayers { get; set; }
 
         /// <summary>
-        /// Number of faces: <c>6</c> for cube maps, <c>1</c> otherwise. 
+        /// Number of faces: <c>6</c> for cube maps, <c>1</c> otherwise (the default).
+        /// Face order is +X, -X, +Y, -Y, +Z, -Z (indices 0..5). A value of 6 makes
+        /// <see cref="Ktx2Texture.IsCubemap"/> true after creation.
         /// </summary>
         public uint NumFaces { get; set; }
 
         /// <summary>
-        /// Set to <c>true</c> if the texture is to be an array texture. 
+        /// Set to <c>true</c> if the texture is to be an array texture.
         /// Means OpenGL will use a <c>GL_TEXTURE_*_ARRAY</c> target.
+        /// Combined with <see cref="NumFaces"/> of 6 this creates a cube array, which
+        /// libktx and Vulkan accept; <see cref="Ktx2Texture.WGPUUpload"/> rejects cube arrays
+        /// with <see cref="KtxErrorCode.KTX_UNSUPPORTED_TEXTURE_TYPE"/>.
         /// </summary>
         public bool IsArray { get; set; }
 
