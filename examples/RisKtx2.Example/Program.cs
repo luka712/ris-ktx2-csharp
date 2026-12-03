@@ -1,5 +1,5 @@
 // RisKtx2 console example: inspect a .ktx2 file, load it from memory, transcode it,
-// then build a texture from a PNG and compress it (ASTC and Basis UASTC + Zstd), in memory.
+// build a texture from a PNG and compress it (ASTC and Basis UASTC + Zstd), and build a small cube map, in memory.
 //
 // Usage:
 //   dotnet run --project examples/RisKtx2.Example -- [file.ktx2] [--out <dir>]
@@ -34,6 +34,7 @@ try
 {
     InspectFile(inputPath);
     CompressDemo(pngPath, outputDir);
+    CubeDemo();
     return 0;
 }
 catch (DllNotFoundException ex)
@@ -115,6 +116,33 @@ static void CompressDemo(string pngPath, string? outputDir)
     }
 }
 
+static void CubeDemo()
+{
+    Section("Build a 4x4 cube map in memory");
+
+    const uint size = 4;
+    using var cube = new Ktx2Texture(new KtxTextureCreateInfo
+    {
+        BaseWidth = size,
+        BaseHeight = size,
+        VkFormat = VkFormat.R8G8B8A8_UNORM,
+        NumFaces = 6,
+    });
+
+    // Face order is +X, -X, +Y, -Y, +Z, -Z.
+    for (uint face = 0; face < 6; face++)
+    {
+        var pixels = new byte[size * size * 4];
+        Array.Fill(pixels, (byte)(face + 1));
+        cube.SetImageFromMemory(0, 0, face, pixels, (uint)pixels.Length);
+    }
+
+    byte[] bytes = cube.WriteToMemory();
+    using var loaded = Ktx2Texture.FromMemory(bytes);
+    Console.WriteLine($"Cube map               : {loaded.Width}x{loaded.Height}, {loaded.NumFaces} faces, " +
+                      $"cubemap={loaded.IsCubemap}, {bytes.Length:N0} bytes as .ktx2");
+}
+
 static Ktx2Texture CreateRgba(StbImage image)
 {
     var texture = new Ktx2Texture(new KtxTextureCreateInfo
@@ -137,6 +165,7 @@ static void PrintInfo(Ktx2Texture texture, long? fileSize)
     Console.WriteLine($"Dimensions             : {texture.Width}x{texture.Height}");
     Console.WriteLine($"Mip levels             : {texture.NumLevels}");
     Console.WriteLine($"Array layers           : {texture.NumLayers} (array: {texture.IsArray})");
+    Console.WriteLine($"Faces                  : {texture.NumFaces} (cubemap: {texture.IsCubemap})");
     Console.WriteLine($"VkFormat               : {texture.VkFormat}");
     Console.WriteLine($"Format info            : {FormatInfoText(texture.FormatInfo)}");
     Console.WriteLine($"Color model            : {texture.ColorModel}");

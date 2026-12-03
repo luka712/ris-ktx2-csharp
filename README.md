@@ -29,7 +29,8 @@ project** that needs to work with `.ktx2` textures.
 The bindings call into the native `ris_ktx2` shared library via P/Invoke. The native C++
 library lives in its own repository, [luka712/ris-ktx2-cpp](https://github.com/luka712/ris-ktx2-cpp),
 which publishes prebuilt, self-contained binaries for every platform as GitHub releases.
-Build instructions, licenses and the C ABI are documented there.
+Build instructions, licenses and the C ABI are documented there. Public C headers install to
+`include/ris_ktx2/` (`webgpu.h` to `include/ris_ktx2/webgpu/`).
 
 ---
 
@@ -46,12 +47,15 @@ Build instructions, licenses and the C ABI are documented there.
 - Zstd / ZLIB supercompression (`DeflateZstd`, `DeflateZLIB`).
 - **Transcoding** of Basis-compressed textures to GPU-native formats
   (BC7, ETC2, ASTC, RGBA8, …) via `TranscodeBasis`.
-- Query helpers: width, height, mip levels, array layers, `IsArray`, Vulkan format,
+- Query helpers: width, height, mip levels, array layers, `IsArray`, faces, `IsCubemap`, Vulkan format,
   block layout of any format (`FormatInfo`, `TextureFormatInfo.FromVkFormat`), color model,
   transfer function (sRGB/linear), supercompression scheme, image size/offset, row pitch, raw data.
-- **GPU upload**: OpenGL (`KtxOpenGL.Load` + `GLUpload`), Vulkan (`KtxVulkanDeviceInfo` + `VkUpload`)
-  and WebGPU (`KtxWebGPU.Load` + `WGPUUpload`, `KtxWebGPU.GetTextureFormat`). No graphics API is
-  linked by the native library: you pass your API's proc-address function.
+- Create cube maps with `KtxTextureCreateInfo.NumFaces = 6` and fill each face (order +X, -X, +Y, -Y, +Z, -Z)
+  through `SetImageFromMemory(level, layer: 0, face, …)`. Cube arrays (`IsArray` + 6 faces) are valid KTX2
+  and upload through OpenGL and Vulkan; `WGPUUpload` rejects them with `KTX_UNSUPPORTED_TEXTURE_TYPE`.
+- **GPU upload**: OpenGL (`KtxOpenGL.Load` + `GLUpload`, including cube maps), Vulkan (`KtxVulkanDeviceInfo` + `VkUpload`)
+  and WebGPU (`KtxWebGPU.Load` + `WGPUUpload` for 2D, 2D arrays and cube maps, `KtxWebGPU.GetTextureFormat`).
+  No graphics API is linked by the native library: you pass your API's proc-address function.
 - Readable errors: failures throw `KtxException` with the `KtxErrorCode` and libktx's error string.
 - Optional native debug logging (`KtxLogging.Enable`).
 - Bonus: a tiny `StbImageLoader` for loading PNG/JPG/etc. as raw RGBA bytes —
@@ -97,7 +101,7 @@ using RisKtx2;
 using var texture = new Ktx2Texture("assets/wall_basis_uastc.ktx2");
 // or: using var texture = Ktx2Texture.FromMemory(File.ReadAllBytes("assets/wall_basis_uastc.ktx2"));
 
-Console.WriteLine($"{texture.Width} x {texture.Height}, {texture.NumLevels} levels, {texture.NumLayers} layers");
+Console.WriteLine($"{texture.Width} x {texture.Height}, {texture.NumLevels} levels, {texture.NumLayers} layers, {texture.NumFaces} faces (cubemap: {texture.IsCubemap})");
 Console.WriteLine($"{texture.VkFormat}, {texture.TransferFunction}, {texture.SupercompressionScheme}");
 
 if (texture.NeedsTranscoding)
@@ -173,9 +177,9 @@ IntPtr wgpuTexture = texture.WGPUUpload(device, queue);   // release with wgpuTe
 
 ## Example
 
-[`examples/RisKtx2.Example`](./examples/RisKtx2.Example) prints the size, format, levels, layers and
-format info of a `.ktx2` file, loads it from memory, transcodes it, and compresses a PNG to ASTC and
-Basis UASTC + Zstd in memory:
+[`examples/RisKtx2.Example`](./examples/RisKtx2.Example) prints the size, format, levels, layers, faces and
+format info of a `.ktx2` file, loads it from memory, transcodes it, compresses a PNG to ASTC and
+Basis UASTC + Zstd, and builds a small cube map in memory:
 
 ```bash
 dotnet run --project examples/RisKtx2.Example -- [file.ktx2] [--out <dir>]

@@ -6,7 +6,9 @@ Requires ris-ktx2-cpp 0.1.0.
 
 ### Added
 - Load from and write to memory: `Ktx2Texture(byte[])`, `Ktx2Texture.FromMemory(ReadOnlySpan<byte>)`, `WriteToMemory()`.
-- `DecodeAstc()`, `NumLayers`, `IsArray`, `TransferFunction` (`KhrDfTransfer`), `FormatInfo`.
+- `DecodeAstc()`, `NumLayers`, `IsArray`, `NumFaces`, `IsCubemap`, `TransferFunction` (`KhrDfTransfer`), `FormatInfo`.
+  Create cube maps with `KtxTextureCreateInfo.NumFaces = 6`. `WGPUUpload` uploads cube maps (binding view Cube,
+  one write per face) and rejects cube arrays with `KTX_UNSUPPORTED_TEXTURE_TYPE`.
 - `TextureFormatInfo.FromVkFormat` / `TryFromVkFormat`: block layout of any `VkFormat`, read from libktx.
 - `KtxAstcParams.Mode` (`KtxPackAstcEncoderMode`), `NormalMap` and `ThreadCount`.
 - OpenGL upload: `KtxOpenGL.Load` and `Ktx2Texture.GLUpload`.
