@@ -4,7 +4,7 @@ using static RisKtx2.Tests.Constants;
 namespace RisKtx2.Tests;
 
 /// <summary>
-/// Tests for the ris-ktx2-cpp 0.1.0 C API: memory I/O, ASTC decode, layer/transfer/format queries,
+/// Tests for the ris-ktx2-cpp 0.1.0 C API: memory I/O, ASTC decode, layer/face/transfer/format queries,
 /// error strings, struct layouts and the graphics upload entry points (argument validation only, no GPU).
 /// </summary>
 [TestFixture]
@@ -111,6 +111,135 @@ internal class NativeApiTest
         using var array = new Ktx2Texture(createInfo);
         Assert.That(array.NumLayers, Is.EqualTo(3));
         Assert.That(array.IsArray, Is.True);
+    }
+
+    [Test]
+    public void Test_NumFaces_And_IsCubemap_RoundTrip()
+    {
+        using var flat = CreateSmallRgbaTexture();
+        Assert.That(flat.NumFaces, Is.EqualTo(1));
+        Assert.That(flat.IsCubemap, Is.False);
+
+        // Face order is +X, -X, +Y, -Y, +Z, -Z (indices 0..5).
+        const uint size = 4;
+        using var cube = new Ktx2Texture(new KtxTextureCreateInfo
+        {
+            BaseWidth = size,
+            BaseHeight = size,
+            VkFormat = VkFormat.R8G8B8A8_UNORM,
+            NumFaces = 6,
+        });
+        Assert.That(cube.NumFaces, Is.EqualTo(6));
+        Assert.That(cube.IsCubemap, Is.True);
+        Assert.That(cube.IsArray, Is.False);
+        Assert.That(cube.NumLayers, Is.EqualTo(1));
+
+        for (uint face = 0; face < 6; face++)
+        {
+            var pixels = new byte[size * size * 4];
+            Array.Fill(pixels, (byte)(face + 1));
+            cube.SetImageFromMemory(0, 0, face, pixels, (uint)pixels.Length);
+        }
+
+        byte[] bytes = cube.WriteToMemory();
+        using var loaded = Ktx2Texture.FromMemory(bytes);
+        Assert.Multiple(() =>
+        {
+            Assert.That(loaded.NumFaces, Is.EqualTo(6));
+            Assert.That(loaded.IsCubemap, Is.True);
+            Assert.That(loaded.Width, Is.EqualTo(size));
+            Assert.That(loaded.Height, Is.EqualTo(size));
+            Assert.That(loaded.IsArray, Is.False);
+        });
+
+        for (uint face = 0; face < 6; face++)
+        {
+            byte[] data = loaded.GetTextureDataAsByteArray(0, 0, face);
+            Assert.That(data.Length, Is.EqualTo(size * size * 4));
+            Assert.That(data[0], Is.EqualTo((byte)(face + 1)), $"face {face} first byte");
+            Assert.That(data[^1], Is.EqualTo((byte)(face + 1)), $"face {face} last byte");
+        }
+    }
+
+    [Test]
+    public void Test_Cubemap_CompressBasis_Then_Transcode()
+    {
+        const uint size = 4;
+        using var cube = new Ktx2Texture(new KtxTextureCreateInfo
+        {
+            BaseWidth = size,
+            BaseHeight = size,
+            VkFormat = VkFormat.R8G8B8A8_UNORM,
+            NumFaces = 6,
+        });
+        for (uint face = 0; face < 6; face++)
+        {
+            var pixels = new byte[size * size * 4];
+            Array.Fill(pixels, (byte)(face + 1));
+            cube.SetImageFromMemory(0, 0, face, pixels, (uint)pixels.Length);
+        }
+
+        cube.CompressBasis(new KtxBasisParams { Uastc = true, ThreadCount = 2 });
+        Assert.That(cube.NeedsTranscoding, Is.True);
+        Assert.That(cube.NumFaces, Is.EqualTo(6));
+        Assert.That(cube.IsCubemap, Is.True);
+
+        cube.TranscodeBasis(KtxTranscodeFormat.RGBA32);
+        Assert.Multiple(() =>
+        {
+            Assert.That(cube.NeedsTranscoding, Is.False);
+            Assert.That(cube.NumFaces, Is.EqualTo(6));
+            Assert.That(cube.IsCubemap, Is.True);
+            Assert.That(cube.VkFormat, Is.EqualTo(VkFormat.R8G8B8A8_UNORM));
+            Assert.That(cube.Width, Is.EqualTo(size));
+            Assert.That(cube.Height, Is.EqualTo(size));
+        });
+    }
+
+    [Test]
+    public void Test_CubeArray_Is_Created_And_RoundTripped()
+    {
+        // Cube arrays are valid KTX2 / libktx / Vulkan textures. WGPUUpload rejects them
+        // with KTX_UNSUPPORTED_TEXTURE_TYPE once KtxWebGPU.Load has been called; that path
+        // is not exercised here because it needs a WebGPU implementation.
+        const uint size = 4;
+        const uint layers = 2;
+        using var cubeArray = new Ktx2Texture(new KtxTextureCreateInfo
+        {
+            BaseWidth = size,
+            BaseHeight = size,
+            VkFormat = VkFormat.R8G8B8A8_UNORM,
+            NumFaces = 6,
+            NumLayers = layers,
+            IsArray = true,
+        });
+        Assert.Multiple(() =>
+        {
+            Assert.That(cubeArray.NumFaces, Is.EqualTo(6));
+            Assert.That(cubeArray.IsCubemap, Is.True);
+            Assert.That(cubeArray.IsArray, Is.True);
+            Assert.That(cubeArray.NumLayers, Is.EqualTo(layers));
+        });
+
+        for (uint layer = 0; layer < layers; layer++)
+        {
+            for (uint face = 0; face < 6; face++)
+            {
+                var pixels = new byte[size * size * 4];
+                Array.Fill(pixels, (byte)(layer * 16 + face + 1));
+                cubeArray.SetImageFromMemory(0, layer, face, pixels, (uint)pixels.Length);
+            }
+        }
+
+        using var loaded = Ktx2Texture.FromMemory(cubeArray.WriteToMemory());
+        Assert.Multiple(() =>
+        {
+            Assert.That(loaded.NumFaces, Is.EqualTo(6));
+            Assert.That(loaded.IsCubemap, Is.True);
+            Assert.That(loaded.IsArray, Is.True);
+            Assert.That(loaded.NumLayers, Is.EqualTo(layers));
+            Assert.That(loaded.GetTextureDataAsByteArray(0, 1, 5)[0], Is.EqualTo((byte)(1 * 16 + 5 + 1)));
+        });
     }
 
     [Test]
