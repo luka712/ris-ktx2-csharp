@@ -137,10 +137,15 @@ static void CubeDemo()
         cube.SetImageFromMemory(0, 0, face, pixels, (uint)pixels.Length);
     }
 
+    // Key-value metadata is written with the texture; libktx adds KTXwriter itself.
+    cube.AddKVPairString("Description", "Six flat-colored faces");
+
     byte[] bytes = cube.WriteToMemory();
     using var loaded = Ktx2Texture.FromMemory(bytes);
     Console.WriteLine($"Cube map               : {loaded.Width}x{loaded.Height}, {loaded.NumFaces} faces, " +
                       $"cubemap={loaded.IsCubemap}, {bytes.Length:N0} bytes as .ktx2");
+    Console.WriteLine($"Metadata               : Description = {loaded.FindStringValue("Description")}, " +
+                      $"{loaded.KVPairCount} pairs in total");
 }
 
 static Ktx2Texture CreateRgba(StbImage image)
@@ -170,6 +175,17 @@ static void PrintInfo(Ktx2Texture texture, long? fileSize)
     Console.WriteLine($"Format info            : {FormatInfoText(texture.FormatInfo)}");
     Console.WriteLine($"Color model            : {texture.ColorModel}");
     Console.WriteLine($"Transfer function      : {texture.TransferFunction}");
+    Console.WriteLine($"Primaries              : {texture.Primaries} (premultiplied alpha: {texture.PremultipliedAlpha})");
+    texture.GetComponentInfo(out uint numComponents, out uint componentByteLength);
+    Console.WriteLine($"Components             : {numComponents} x {componentByteLength} byte(s), {texture.NumDimensions}D, depth {texture.Depth}, " +
+                      $"compressed: {texture.IsCompressed}, generate mipmaps: {texture.GenerateMipmaps}");
+    Console.WriteLine($"Orientation            : {texture.Orientation.X}, {texture.Orientation.Y}, {texture.Orientation.Z}");
+    Console.WriteLine($"DFD size               : {texture.GetDfd().Length} bytes");
+    Console.WriteLine($"Key-value pairs        : {texture.KVPairCount}");
+    foreach (KtxKeyValuePair pair in texture.GetKVPairs())
+    {
+        Console.WriteLine($"  {pair.Key} = {pair.ValueAsString}");
+    }
     Console.WriteLine($"Supercompression       : {texture.SupercompressionScheme}");
     Console.WriteLine($"Needs transcoding      : {texture.NeedsTranscoding}");
     Console.WriteLine($"Image data size        : {texture.DataSize:N0} bytes");

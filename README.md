@@ -50,6 +50,10 @@ Build instructions, licenses and the C ABI are documented there. Public C header
 - Query helpers: width, height, mip levels, array layers, `IsArray`, faces, `IsCubemap`, Vulkan format,
   block layout of any format (`FormatInfo`, `TextureFormatInfo.FromVkFormat`), color model,
   transfer function (sRGB/linear), supercompression scheme, image size/offset, row pitch, raw data.
+- Key-value metadata (`FindValue`, `FindStringValue`, `AddKVPair`, `AddKVPairString`, `DeleteKVPair`, `GetKVPairs`,
+  `GetRawKVData`), e.g. `KTXwriter`, `KTXorientation`, `KTXswizzle`. Adding a key replaces an existing one.
+- Format and data format descriptor queries: `Depth`, `NumDimensions`, `IsCompressed`, `GenerateMipmaps`, `Orientation`,
+  `Primaries`, `PremultipliedAlpha`, `NumComponents`, `GetComponentInfo`, `GetDfd`.
 - Create cube maps with `KtxTextureCreateInfo.NumFaces = 6` and fill each face (order +X, -X, +Y, -Y, +Z, -Z)
   through `SetImageFromMemory(level, layer: 0, face, …)`. Cube arrays (`IsArray` + 6 faces) are valid KTX2
   and upload through OpenGL and Vulkan; `WGPUUpload` rejects them with `KTX_UNSUPPORTED_TEXTURE_TYPE`.

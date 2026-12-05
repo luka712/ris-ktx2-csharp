@@ -9,6 +9,8 @@ Requires ris-ktx2-cpp 0.1.0.
 - `DecodeAstc()`, `NumLayers`, `IsArray`, `NumFaces`, `IsCubemap`, `TransferFunction` (`KhrDfTransfer`), `FormatInfo`.
   Create cube maps with `KtxTextureCreateInfo.NumFaces = 6`. `WGPUUpload` uploads cube maps (binding view Cube,
   one write per face) and rejects cube arrays with `KTX_UNSUPPORTED_TEXTURE_TYPE`.
+- Key-value metadata: `FindValue`, `FindStringValue`, `AddKVPair` (replaces an existing key), `AddKVPairString`, `DeleteKVPair`, `KVPairCount`, `GetKVPairs()` (`KtxKeyValuePair`), `GetRawKVData()` (needs `TEXTURE_CREATE_RAW_KVDATA_BIT`).
+- `Depth`, `NumDimensions`, `IsCompressed`, `GenerateMipmaps`, `Orientation` (`KtxOrientation`, `KtxOrientationX/Y/Z`), `Primaries` (`KhrDfPrimaries`), `PremultipliedAlpha`, `NumComponents`, `GetComponentInfo`, `GetDfd()`.
 - `TextureFormatInfo.FromVkFormat` / `TryFromVkFormat`: block layout of any `VkFormat`, read from libktx.
 - `KtxAstcParams.Mode` (`KtxPackAstcEncoderMode`), `NormalMap` and `ThreadCount`.
 - OpenGL upload: `KtxOpenGL.Load` and `Ktx2Texture.GLUpload`.
