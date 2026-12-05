@@ -287,6 +287,151 @@ internal class NativeApiTest
 
     #endregion
 
+    #region Properties, data format descriptor and key-value metadata
+
+    [Test]
+    public void Test_Properties_Of_Uncompressed_Texture()
+    {
+        using var texture = CreateRgbaTexture(VkFormat.R8G8B8A8_SRGB);
+        texture.GetComponentInfo(out uint numComponents, out uint componentByteLength);
+        byte[] dfd = texture.GetDfd();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(texture.Depth, Is.EqualTo(1));
+            Assert.That(texture.NumDimensions, Is.EqualTo(2));
+            Assert.That(texture.IsCompressed, Is.False);
+            Assert.That(texture.GenerateMipmaps, Is.False);
+            Assert.That(texture.Primaries, Is.EqualTo(KhrDfPrimaries.BT709));
+            Assert.That(texture.PremultipliedAlpha, Is.False);
+            Assert.That(texture.NumComponents, Is.EqualTo(4));
+            Assert.That((numComponents, componentByteLength), Is.EqualTo((4u, 1u)));
+            Assert.That(dfd, Is.Not.Empty);
+            Assert.That(BitConverter.ToUInt32(dfd, 0), Is.EqualTo((uint)dfd.Length), "The first word of a DFD is its total size.");
+            // libktx defaults to right, down, out (the Vulkan/WebGPU/image-file convention) when there is no KTXorientation metadata.
+            Assert.That(texture.Orientation, Is.EqualTo(new KtxOrientation(KtxOrientationX.RIGHT, KtxOrientationY.DOWN, KtxOrientationZ.OUT)));
+        });
+    }
+
+    [Test]
+    public void Test_IsCompressed_And_GenerateMipmaps()
+    {
+        using var texture = CreateSmallRgbaTexture();
+        texture.CompressAstc(new KtxAstcParams
+        {
+            QualityLevel = KtxPackAstcQualityLevels.FASTEST,
+            BlockDimension = KtxPackAstcBlockDimension.KTX_PACK_ASTC_BLOCK_DIMENSION_6X6,
+            Mode = KtxPackAstcEncoderMode.LDR,
+            ThreadCount = 2,
+        });
+        Assert.That(texture.IsCompressed, Is.True);
+
+        using var withMipmaps = new Ktx2Texture(new KtxTextureCreateInfo
+        {
+            BaseWidth = 4,
+            BaseHeight = 4,
+            VkFormat = VkFormat.R8G8B8A8_UNORM,
+            GenerateMipmaps = true,
+        });
+        Assert.That(withMipmaps.GenerateMipmaps, Is.True);
+    }
+
+    [Test]
+    public void Test_KeyValue_Add_Find_Replace_Delete()
+    {
+        using var texture = CreateSmallRgbaTexture();
+        Assert.That(texture.KVPairCount, Is.EqualTo(0));
+        Assert.That(texture.FindValue("MyKey"), Is.Null);
+
+        texture.AddKVPairString("MyKey", "first");
+        texture.AddKVPair("MyBinary", [1, 2, 3, 0, 255]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(texture.KVPairCount, Is.EqualTo(2));
+            Assert.That(texture.FindStringValue("MyKey"), Is.EqualTo("first"));
+            Assert.That(texture.FindValue("MyKey"), Is.EqualTo("first\0"u8.ToArray()), "String values include the trailing NUL.");
+            Assert.That(texture.FindValue("MyBinary"), Is.EqualTo(new byte[] { 1, 2, 3, 0, 255 }));
+        });
+
+        // KTX2 keys are unique: adding again replaces the value.
+        texture.AddKVPairString("MyKey", "second");
+        Assert.That(texture.KVPairCount, Is.EqualTo(2));
+        Assert.That(texture.FindStringValue("MyKey"), Is.EqualTo("second"));
+
+        var pairs = texture.GetKVPairs();
+        Assert.That(pairs.Select(pair => pair.Key), Is.EquivalentTo(new[] { "MyKey", "MyBinary" }));
+        Assert.That(pairs.Single(pair => pair.Key == "MyKey").ValueAsString, Is.EqualTo("second"));
+
+        texture.DeleteKVPair("MyKey");
+        texture.DeleteKVPair("DoesNotExist"); // no effect
+        Assert.That(texture.KVPairCount, Is.EqualTo(1));
+        Assert.That(texture.FindValue("MyKey"), Is.Null);
+        Assert.That(texture.GetKVPairs().Single().Key, Is.EqualTo("MyBinary"));
+    }
+
+    [Test]
+    public void Test_KeyValue_Invalid_Arguments_Throw()
+    {
+        using var texture = CreateSmallRgbaTexture();
+        Assert.Throws<ArgumentException>(() => texture.AddKVPairString("", "value"));
+        Assert.Throws<ArgumentException>(() => texture.AddKVPair("", [1]));
+        Assert.Throws<ArgumentNullException>(() => texture.AddKVPairString("key", null!));
+        Assert.Throws<ArgumentNullException>(() => texture.FindValue(null!));
+        Assert.Throws<ArgumentNullException>(() => texture.DeleteKVPair(null!));
+    }
+
+    [Test]
+    public void Test_KeyValue_Round_Trip_Through_Memory()
+    {
+        using var texture = CreateSmallRgbaTexture();
+        texture.AddKVPairString("Author", "Ünïcode ✓");
+        texture.AddKVPair("Blob", [9, 8, 7]);
+        texture.AddKVPairString("KTXorientation", "ru");
+
+        using var loaded = Ktx2Texture.FromMemory(texture.WriteToMemory());
+        Assert.Multiple(() =>
+        {
+            Assert.That(loaded.FindStringValue("Author"), Is.EqualTo("Ünïcode ✓"));
+            Assert.That(loaded.FindValue("Blob"), Is.EqualTo(new byte[] { 9, 8, 7 }));
+            Assert.That(loaded.FindStringValue("KTXorientation"), Is.EqualTo("ru"));
+            Assert.That(loaded.FindStringValue("KTXwriter"), Is.Not.Null.And.Not.Empty, "libktx adds KTXwriter when writing.");
+            // libktx fills Orientation from KTXorientation when loading; the Z axis keeps its default (out).
+            Assert.That(loaded.Orientation, Is.EqualTo(new KtxOrientation(KtxOrientationX.RIGHT, KtxOrientationY.UP, KtxOrientationZ.OUT)));
+        });
+    }
+
+    [Test]
+    public void Test_RawKVData_Only_With_Flag()
+    {
+        using var texture = CreateSmallRgbaTexture();
+        texture.AddKVPairString("Key", "Value");
+        byte[] bytes = texture.WriteToMemory();
+
+        using var normal = Ktx2Texture.FromMemory(bytes);
+        Assert.That(normal.GetRawKVData(), Is.Null);
+
+        using var raw = Ktx2Texture.FromMemory(bytes,
+            KtxTextureCreateFlags.TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT | KtxTextureCreateFlags.TEXTURE_CREATE_RAW_KVDATA_BIT);
+        byte[]? rawKv = raw.GetRawKVData();
+        Assert.That(rawKv, Is.Not.Null.And.Not.Empty);
+        Assert.That(System.Text.Encoding.UTF8.GetString(rawKv!), Does.Contain("Key"));
+    }
+
+    [Test]
+    public void Test_Properties_Of_Loaded_File()
+    {
+        using var texture = new Ktx2Texture(TEST_KTX_BASIS_UASTC);
+        Assert.Multiple(() =>
+        {
+            Assert.That(texture.NumDimensions, Is.EqualTo(2));
+            Assert.That(texture.NumComponents, Is.EqualTo(4));
+            Assert.That(texture.GetDfd(), Is.Not.Empty);
+            Assert.That(texture.KVPairCount, Is.GreaterThanOrEqualTo(0));
+        });
+    }
+
+    #endregion
+
     #region ASTC
 
     [Test]
