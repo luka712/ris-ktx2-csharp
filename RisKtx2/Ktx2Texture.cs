@@ -483,6 +483,152 @@ public class Ktx2Texture : IKtx2Texture
     public bool IsCubemap => ris_ktxTexture2_IsCubemap(TexturePtr);
 
     /// <inheritdoc/>
+    public uint Depth => ris_ktxTexture2_GetDepth(TexturePtr);
+
+    /// <inheritdoc/>
+    public uint NumDimensions => ris_ktxTexture2_GetNumDimensions(TexturePtr);
+
+    /// <inheritdoc/>
+    public bool IsCompressed => ris_ktxTexture2_IsCompressed(TexturePtr);
+
+    /// <inheritdoc/>
+    public bool GenerateMipmaps => ris_ktxTexture2_GetGenerateMipmaps(TexturePtr);
+
+    /// <inheritdoc/>
+    public KtxOrientation Orientation
+    {
+        get
+        {
+            ris_ktxTexture2_GetOrientation(TexturePtr, out var x, out var y, out var z)
+                .ThrowIfFailed("Failed to get the orientation of the KTX texture.");
+            return new KtxOrientation(x, y, z);
+        }
+    }
+
+    /// <inheritdoc/>
+    public KhrDfPrimaries Primaries => ris_ktxTexture2_GetPrimaries_e(TexturePtr);
+
+    /// <inheritdoc/>
+    public bool PremultipliedAlpha => ris_ktxTexture2_GetPremultipliedAlpha(TexturePtr);
+
+    /// <inheritdoc/>
+    public uint NumComponents => ris_ktxTexture2_GetNumComponents(TexturePtr);
+
+    /// <inheritdoc/>
+    public void GetComponentInfo(out uint numComponents, out uint componentByteLength)
+    {
+        ris_ktxTexture2_GetComponentInfo(TexturePtr, out numComponents, out componentByteLength)
+            .ThrowIfFailed("Failed to get the component info of the KTX texture.");
+    }
+
+    /// <inheritdoc/>
+    public byte[] GetDfd()
+    {
+        IntPtr dfd = ris_ktxTexture2_GetDfd(TexturePtr);
+        uint size = ris_ktxTexture2_GetDfdSize(TexturePtr);
+        return dfd == IntPtr.Zero || size == 0 ? [] : CopyBytes(dfd, size);
+    }
+
+    /// <inheritdoc/>
+    public uint KVPairCount => ris_ktxTexture2_GetKVPairCount(TexturePtr);
+
+    /// <inheritdoc/>
+    public IReadOnlyList<KtxKeyValuePair> GetKVPairs()
+    {
+        uint count = KVPairCount;
+        var pairs = new List<KtxKeyValuePair>((int)count);
+        for (uint i = 0; i < count; i++)
+        {
+            ris_ktxTexture2_GetKVPair(TexturePtr, i, out IntPtr key, out uint keyLen, out IntPtr value, out uint valueLen)
+                .ThrowIfFailed($"Failed to get key-value pair {i} of the KTX texture.");
+
+            // keyLen includes the trailing NUL.
+            string keyString = Marshal.PtrToStringUTF8(key, (int)(keyLen > 0 ? keyLen - 1 : 0));
+            pairs.Add(new KtxKeyValuePair(keyString, CopyBytes(value, valueLen)));
+        }
+
+        return pairs;
+    }
+
+    /// <inheritdoc/>
+    public byte[]? FindValue(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        KtxErrorCode errorCode = ris_ktxTexture2_FindValue(TexturePtr, key, out uint valueLen, out IntPtr value);
+        if (errorCode == KtxErrorCode.KTX_NOT_FOUND)
+        {
+            return null;
+        }
+
+        errorCode.ThrowIfFailed($"Failed to find the value of key '{key}'.");
+        return CopyBytes(value, valueLen);
+    }
+
+    /// <inheritdoc/>
+    public string? FindStringValue(string key)
+    {
+        byte[]? value = FindValue(key);
+        return value is null ? null : new KtxKeyValuePair(key, value).ValueAsString;
+    }
+
+    /// <inheritdoc/>
+    public unsafe void AddKVPair(string key, ReadOnlySpan<byte> value)
+    {
+        ThrowIfKeyEmpty(key);
+        DeleteKVPair(key);
+        fixed (byte* valuePtr = value)
+        {
+            ris_ktxTexture2_AddKVPair(TexturePtr, key, (uint)value.Length, (IntPtr)valuePtr)
+                .ThrowIfFailed($"Failed to add the key-value pair '{key}'.");
+        }
+    }
+
+    /// <inheritdoc/>
+    public void AddKVPairString(string key, string value)
+    {
+        ThrowIfKeyEmpty(key);
+        ArgumentNullException.ThrowIfNull(value);
+        DeleteKVPair(key);
+        ris_ktxTexture2_AddKVPairString(TexturePtr, key, value)
+            .ThrowIfFailed($"Failed to add the key-value pair '{key}'.");
+    }
+
+    /// <inheritdoc/>
+    public void DeleteKVPair(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ris_ktxTexture2_DeleteKVPair(TexturePtr, key)
+            .ThrowIfFailed($"Failed to delete the key-value pair '{key}'.");
+    }
+
+    /// <inheritdoc/>
+    public byte[]? GetRawKVData()
+    {
+        IntPtr data = ris_ktxTexture2_GetKVData(TexturePtr);
+        uint length = ris_ktxTexture2_GetKVDataLen(TexturePtr);
+        return data == IntPtr.Zero ? null : CopyBytes(data, length);
+    }
+
+    private static void ThrowIfKeyEmpty(string key)
+    {
+        if (string.IsNullOrEmpty(key))
+        {
+            throw new ArgumentException("The key must not be null or empty.", nameof(key));
+        }
+    }
+
+    private static byte[] CopyBytes(IntPtr source, uint length)
+    {
+        var bytes = new byte[length];
+        if (length > 0)
+        {
+            Marshal.Copy(source, bytes, 0, (int)length);
+        }
+
+        return bytes;
+    }
+
+    /// <inheritdoc/>
     public KhrDfTransfer TransferFunction => ris_ktxTexture2_GetTransferFunction_e(TexturePtr);
 
     /// <inheritdoc/>

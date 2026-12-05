@@ -396,6 +396,115 @@ namespace RisKtx2.Native
         [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
         internal static extern KtxErrorCode ris_ktxGetFormatInfo(VkFormat vkFormat, out ris_ktxFormatInfo outInfo);
 
+        /// <summary>Gets the base depth in pixels (<c>baseDepth</c>); 0 if the texture is zero.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern uint ris_ktxTexture2_GetDepth(IntPtr texture);
+
+        /// <summary>Gets the number of dimensions (1, 2 or 3); 0 if the texture is zero.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern uint ris_ktxTexture2_GetNumDimensions(IntPtr texture);
+
+        /// <summary>Checks whether the format is block-compressed.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool ris_ktxTexture2_IsCompressed(IntPtr texture);
+
+        /// <summary>Checks whether mipmaps should be generated when the texture is uploaded.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool ris_ktxTexture2_GetGenerateMipmaps(IntPtr texture);
+
+        /// <summary>Gets the logical orientation of the images (filled from <c>KTXorientation</c> on load).</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxTexture2_GetOrientation(
+            IntPtr texture,
+            out KtxOrientationX x,
+            out KtxOrientationY y,
+            out KtxOrientationZ z);
+
+        /// <summary>Gets the color primaries from the DFD.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KhrDfPrimaries ris_ktxTexture2_GetPrimaries_e(IntPtr texture);
+
+        /// <summary>Checks whether the DFD marks the alpha as premultiplied.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool ris_ktxTexture2_GetPremultipliedAlpha(IntPtr texture);
+
+        /// <summary>Gets the number of color components of the format.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern uint ris_ktxTexture2_GetNumComponents(IntPtr texture);
+
+        /// <summary>Gets the number of color components and the byte length of one component.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxTexture2_GetComponentInfo(
+            IntPtr texture,
+            out uint numComponents,
+            out uint componentByteLength);
+
+        /// <summary>Gets a pointer to the Khronos Data Format descriptor, owned by the texture. Null if there is none.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr ris_ktxTexture2_GetDfd(IntPtr texture);
+
+        /// <summary>Gets the size in bytes of the Khronos Data Format descriptor.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern uint ris_ktxTexture2_GetDfdSize(IntPtr texture);
+
+        #endregion
+
+        #region Key-Value Metadata
+
+        /// <summary>Adds a key-value pair to the metadata (delete an existing key first).</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxTexture2_AddKVPair(
+            IntPtr texture,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string key,
+            uint valueLen,
+            IntPtr value);
+
+        /// <summary>Adds a string key-value pair; the stored value includes the trailing NUL.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxTexture2_AddKVPairString(
+            IntPtr texture,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string key,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
+
+        /// <summary>Deletes a key-value pair; no effect if the key is absent.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxTexture2_DeleteKVPair(
+            IntPtr texture,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string key);
+
+        /// <summary>Finds a value by key. The value pointer is owned by the texture.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxTexture2_FindValue(
+            IntPtr texture,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string key,
+            out uint valueLen,
+            out IntPtr value);
+
+        /// <summary>Gets the number of key-value pairs.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern uint ris_ktxTexture2_GetKVPairCount(IntPtr texture);
+
+        /// <summary>Gets the key and value of a pair by index. The pointers are owned by the texture.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxTexture2_GetKVPair(
+            IntPtr texture,
+            uint index,
+            out IntPtr key,
+            out uint keyLen,
+            out IntPtr value,
+            out uint valueLen);
+
+        /// <summary>Gets the raw key-value block (only set when loaded with <c>RAW_KVDATA_BIT</c>), owned by the texture.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr ris_ktxTexture2_GetKVData(IntPtr texture);
+
+        /// <summary>Gets the length of the raw key-value block.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern uint ris_ktxTexture2_GetKVDataLen(IntPtr texture);
+
         #endregion
 
         #region OpenGL Upload

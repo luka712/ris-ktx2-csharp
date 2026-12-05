@@ -177,6 +177,119 @@
         bool IsCubemap { get; }
 
         /// <summary>
+        /// Gets the base depth of the texture in pixels. This is 1 for a texture created with <see cref="KtxTextureCreateInfo"/>
+        /// and may be 0 for a 2D texture loaded from a file whose header has a pixel depth of 0.
+        /// </summary>
+        uint Depth { get; }
+
+        /// <summary>
+        /// Gets the number of dimensions of the texture: 1, 2 or 3.
+        /// </summary>
+        uint NumDimensions { get; }
+
+        /// <summary>
+        /// Gets whether the format of the texture is block-compressed.
+        /// </summary>
+        bool IsCompressed { get; }
+
+        /// <summary>
+        /// Gets whether mipmaps should be generated when the texture is uploaded to a graphics API.
+        /// </summary>
+        bool GenerateMipmaps { get; }
+
+        /// <summary>
+        /// Gets the logical orientation of the images. libktx fills it from the <c>KTXorientation</c> metadata
+        /// when a texture is loaded; without that metadata (including a newly created texture) it is
+        /// <see cref="KtxOrientationX.RIGHT"/>, <see cref="KtxOrientationY.DOWN"/>, <see cref="KtxOrientationZ.OUT"/>.
+        /// Adding <c>KTXorientation</c> to a texture does not change this value until the texture is written and loaded again.
+        /// </summary>
+        KtxOrientation Orientation { get; }
+
+        /// <summary>
+        /// Gets the color primaries of the images from the DFD.
+        /// </summary>
+        KhrDfPrimaries Primaries { get; }
+
+        /// <summary>
+        /// Gets whether the DFD marks the alpha of the images as premultiplied.
+        /// </summary>
+        bool PremultipliedAlpha { get; }
+
+        /// <summary>
+        /// Gets the number of color components of the format (for example 4 for RGBA).
+        /// </summary>
+        uint NumComponents { get; }
+
+        /// <summary>
+        /// Gets the number of color components and the size of one component in bytes.
+        /// </summary>
+        /// <param name="numComponents">Receives the number of components.</param>
+        /// <param name="componentByteLength">Receives the size of one component in bytes.</param>
+        void GetComponentInfo(out uint numComponents, out uint componentByteLength);
+
+        /// <summary>
+        /// Gets a copy of the Khronos Data Format descriptor (DFD), including its leading 32-bit total-size word.
+        /// </summary>
+        /// <returns>The DFD bytes, or an empty array if the texture has none.</returns>
+        byte[] GetDfd();
+
+        /// <summary>
+        /// Gets the number of key-value metadata pairs.
+        /// </summary>
+        uint KVPairCount { get; }
+
+        /// <summary>
+        /// Gets all key-value metadata pairs, in libktx's hash list order (not necessarily sorted).
+        /// </summary>
+        /// <returns>A copy of every pair.</returns>
+        IReadOnlyList<KtxKeyValuePair> GetKVPairs();
+
+        /// <summary>
+        /// Finds the value of a key-value metadata pair.
+        /// </summary>
+        /// <param name="key">The key, for example <c>KTXwriter</c>.</param>
+        /// <returns>A copy of the value bytes (string values include their trailing NUL), or null if the key is not present.</returns>
+        byte[]? FindValue(string key);
+
+        /// <summary>
+        /// Finds a string value of a key-value metadata pair.
+        /// </summary>
+        /// <param name="key">The key, for example <c>KTXwriter</c>.</param>
+        /// <returns>The value decoded as UTF-8 without the trailing NUL, or null if the key is not present.</returns>
+        string? FindStringValue(string key);
+
+        /// <summary>
+        /// Adds a key-value metadata pair. KTX2 requires unique keys: an existing pair with the same key is replaced.
+        /// The pair is written by <see cref="WriteToMemory"/> and file writes.
+        /// </summary>
+        /// <param name="key">The UTF-8 key.</param>
+        /// <param name="value">The value bytes.</param>
+        /// <exception cref="ArgumentException">Thrown if <paramref name="key"/> is null or empty.</exception>
+        void AddKVPair(string key, ReadOnlySpan<byte> value);
+
+        /// <summary>
+        /// Adds a string key-value metadata pair (the stored value includes the trailing NUL, as KTX2 requires for strings
+        /// such as <c>KTXwriter</c>, <c>KTXorientation</c> and <c>KTXswizzle</c>). An existing pair with the same key is replaced.
+        /// </summary>
+        /// <param name="key">The UTF-8 key.</param>
+        /// <param name="value">The string value.</param>
+        /// <exception cref="ArgumentException">Thrown if <paramref name="key"/> is null or empty.</exception>
+        void AddKVPairString(string key, string value);
+
+        /// <summary>
+        /// Deletes a key-value metadata pair. Does nothing if the key is not present.
+        /// </summary>
+        /// <param name="key">The key.</param>
+        void DeleteKVPair(string key);
+
+        /// <summary>
+        /// Gets a copy of libktx's raw key-value data block. It is only available when the texture was loaded with
+        /// <see cref="KtxTextureCreateFlags.TEXTURE_CREATE_RAW_KVDATA_BIT"/>; use <see cref="GetKVPairs"/> otherwise.
+        /// </summary>
+        /// <returns>The raw block, or null if it was not loaded.</returns>
+        byte[]? GetRawKVData();
+
+        /// <summary>
         /// Gets the transfer function (OETF) of the images from the DFD.
         /// <see cref="KhrDfTransfer.SRGB"/> means sRGB-encoded color, <see cref="KhrDfTransfer.LINEAR"/> means linear.
         /// </summary>
