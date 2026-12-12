@@ -56,13 +56,13 @@ namespace RisKtx2.Native
 
         [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
         internal static extern KtxErrorCode ris_ktxTexture2_VkUpload(
-            IntPtr texture,
+            IntPtr This,
             IntPtr vdi,
             out KtxVulkanTexture vkTexture);
 
         [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
         internal static extern KtxErrorCode ris_ktxTexture2_VkUploadEx(
-            IntPtr texture,
+            IntPtr This,
             IntPtr vdi,
             out KtxVulkanTexture vkTexture,
             VkImageTiling tiling,

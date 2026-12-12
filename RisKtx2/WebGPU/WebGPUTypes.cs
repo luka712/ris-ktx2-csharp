@@ -43,6 +43,8 @@ public enum WGPUTextureFormat : uint
     Undefined = 0x00,
     RGBA8Unorm = 0x16,
     RGBA8UnormSrgb = 0x17,
+    BGRA8Unorm = 0x1B,
+    BGRA8UnormSrgb = 0x1C,
     BC1RGBAUnorm = 0x32,
     BC1RGBAUnormSrgb = 0x33,
     BC2RGBAUnorm = 0x34,

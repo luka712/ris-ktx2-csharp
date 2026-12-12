@@ -208,6 +208,19 @@ public class Ktx2Texture : IKtx2Texture
     }
 
     /// <summary>
+    /// Gets the size in bytes of a whole mip level (wraps <c>ris_ktxTexture2_GetLevelSize</c>): all layers of an array,
+    /// all 6 faces of a cube map, or all depth slices of a 3D texture. <see cref="GetImageSize"/> is the size of one image.
+    /// For supercompressed data it is the size after decompression. It reflects the current data, so it changes after
+    /// transcoding, compression and deflate.
+    /// </summary>
+    /// <param name="level">The mip level, 0 for the base level.</param>
+    /// <returns>The level size in bytes, or 0 if <paramref name="level"/> is out of range.</returns>
+    public ulong GetLevelSize(uint level)
+    {
+        return ris_ktxTexture2_GetLevelSize(TexturePtr, level);
+    }
+
+    /// <summary>
     /// Gets the row pitch (the number of bytes between the start of one row of pixel data and the start of the next row) for a specific mip level.
     /// </summary>
     /// <param name="mipLevel">The mip level.</param>

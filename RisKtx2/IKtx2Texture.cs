@@ -43,6 +43,14 @@
         ulong GetImageSize(uint mipLevel);
 
         /// <summary>
+        /// Gets the size in bytes of a whole mip level: all layers of an array, all 6 faces of a cube map,
+        /// or all depth slices of a 3D texture. <see cref="GetImageSize"/> is the size of one image.
+        /// </summary>
+        /// <param name="level">The mip level, 0 for the base level.</param>
+        /// <returns>The level size in bytes, or 0 if <paramref name="level"/> is out of range.</returns>
+        ulong GetLevelSize(uint level);
+
+        /// <summary>
         /// Gets the row pitch (the number of bytes between the start of one row of pixel data and the start of the next row) for a specific mip level.
         /// </summary>
         /// <param name="mipLevel">The mip level.</param>
