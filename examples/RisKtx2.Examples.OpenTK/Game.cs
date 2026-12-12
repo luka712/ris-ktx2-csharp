@@ -7,9 +7,7 @@ namespace RisKtx2.Examples.OpenTK
 {
     public class Game : GameWindow
     {
-        private int _vao;
-        private int _vbo;
-        private int _shaderProgram;
+        private SpriteRenderer _renderer = null!;
         private int _texture;
         private TextureTarget _textureTarget = TextureTarget.Texture2D;
 
@@ -29,9 +27,15 @@ namespace RisKtx2.Examples.OpenTK
 
             GL.ClearColor(0.3f, 0.6f, 0.95f, 1f);
 
-            SetupQuad();
-            _shaderProgram = CreateShader();
+            _renderer = new SpriteRenderer();
             _texture = LoadTexture(Path.Combine(AppContext.BaseDirectory, "test.ktx2"));
+        }
+
+        protected override void OnUnload()
+        {
+            _renderer.Dispose();
+            GL.DeleteTexture(_texture);
+            base.OnUnload();
         }
 
         private void SupportedTextureFormats()
@@ -60,108 +64,13 @@ namespace RisKtx2.Examples.OpenTK
                 extensions.Contains("GL_OES_compressed_ETC2_RGB8_texture");
         }
 
-        private void SetupQuad()
-        {
-            float[] vertices =
-            {
-                // pos        // uv
-                -0.5f, -0.5f, 0f, 1f,
-                 0.5f, -0.5f, 1f, 1f,
-                 0.5f,  0.5f, 1f, 0f,
-                -0.5f,  0.5f, 0f, 0f
-            };
-
-            uint[] indices = [
-             0, 1, 2,
-            2, 3, 0];
-
-            _vao = GL.GenVertexArray();
-            _vbo = GL.GenBuffer();
-            int ebo = GL.GenBuffer();
-
-            GL.BindVertexArray(_vao);
-
-            GL.BindBuffer(BufferTarget.ArrayBuffer, _vbo);
-            GL.BufferData(BufferTarget.ArrayBuffer, vertices.Length * sizeof(float), vertices, BufferUsageHint.StaticDraw);
-
-            GL.BindBuffer(BufferTarget.ElementArrayBuffer, ebo);
-            GL.BufferData(BufferTarget.ElementArrayBuffer, indices.Length * sizeof(uint), indices, BufferUsageHint.StaticDraw);
-
-            // position
-            GL.VertexAttribPointer(0, 2, VertexAttribPointerType.Float, false, 4 * sizeof(float), 0);
-            GL.EnableVertexAttribArray(0);
-
-            // uv
-            GL.VertexAttribPointer(1, 2, VertexAttribPointerType.Float, false, 4 * sizeof(float), 2 * sizeof(float));
-            GL.EnableVertexAttribArray(1);
-        }
-
         protected override void OnRenderFrame(FrameEventArgs args)
         {
             base.OnRenderFrame(args);
 
             GL.Clear(ClearBufferMask.ColorBufferBit);
-
-            GL.Enable(EnableCap.Blend);
-            GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
-
-            GL.UseProgram(_shaderProgram);
-            GL.BindVertexArray(_vao);
-
-            GL.ActiveTexture(TextureUnit.Texture0);
-            GL.BindTexture(_textureTarget, _texture);
-
-            GL.DrawElements(PrimitiveType.Triangles, 6, DrawElementsType.UnsignedInt, 0);
-
+            _renderer.Draw(_texture, _textureTarget);
             SwapBuffers();
-        }
-
-        private int CreateShader()
-        {
-            string vertexShaderSource = @"
-#version 330 core
-layout(location = 0) in vec2 aPosition;
-layout(location = 1) in vec2 aTexCoord;
-
-out vec2 vTexCoord;
-
-void main()
-{
-    gl_Position = vec4(aPosition, 0.0, 1.0);
-    vTexCoord = aTexCoord;
-}
-";
-
-            string fragmentShaderSource = @"
-#version 330 core
-in vec2 vTexCoord;
-out vec4 FragColor;
-
-uniform sampler2D texture0;
-
-void main()
-{
-    FragColor = texture(texture0, vTexCoord);
-}
-";
-
-            int vertexShader = GL.CreateShader(ShaderType.VertexShader);
-            GL.ShaderSource(vertexShader, vertexShaderSource);
-            GL.CompileShader(vertexShader);
-
-            int fragmentShader = GL.CreateShader(ShaderType.FragmentShader);
-            GL.ShaderSource(fragmentShader, fragmentShaderSource);
-            GL.CompileShader(fragmentShader);
-
-            int program = GL.CreateProgram();
-            GL.AttachShader(program, vertexShader);
-            GL.AttachShader(program, fragmentShader);
-            GL.LinkProgram(program);
-
-            GL.DeleteShader(vertexShader);
-            GL.DeleteShader(fragmentShader);
-
-            return program;
         }
 
         private int LoadTexture(string path)
