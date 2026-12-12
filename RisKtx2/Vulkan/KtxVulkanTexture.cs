@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using RisKtx2.Native;
 
-namespace RisKtx2;
+namespace RisKtx2.Vulkan;
 
 /// <summary>
 /// A Vulkan image created by <see cref="Ktx2Texture.VkUpload(KtxVulkanDeviceInfo)"/>.

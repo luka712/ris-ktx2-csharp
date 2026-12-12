@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using RisKtx2.Vulkan;
 using static RisKtx2.Tests.Constants;
 
 namespace RisKtx2.Tests;

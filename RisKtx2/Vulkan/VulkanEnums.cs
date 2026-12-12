@@ -1,4 +1,4 @@
-namespace RisKtx2;
+namespace RisKtx2.Vulkan;
 
 /// <summary>
 /// Vulkan image tiling (<c>VkImageTiling</c>).

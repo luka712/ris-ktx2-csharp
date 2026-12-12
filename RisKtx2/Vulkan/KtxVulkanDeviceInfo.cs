@@ -1,6 +1,6 @@
 using RisKtx2.Native;
 
-namespace RisKtx2;
+namespace RisKtx2.Vulkan;
 
 /// <summary>
 /// Owns a native libktx <c>ktxVulkanDeviceInfo</c>: the device, queue and command pool used by

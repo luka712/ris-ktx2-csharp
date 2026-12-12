@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using RisKtx2.Vulkan;
 
 namespace RisKtx2.Native
 {
