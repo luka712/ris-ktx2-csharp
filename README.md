@@ -47,6 +47,8 @@ Build instructions, licenses and the C ABI are documented there. Public C header
 - Zstd / ZLIB supercompression (`DeflateZstd`, `DeflateZLIB`).
 - **Transcoding** of Basis-compressed textures to GPU-native formats
   (BC7, ETC2, ASTC, RGBA8, …) via `TranscodeBasis`.
+- Level size of a whole mip level, all layers, faces or depth slices included (`GetLevelSize`), next to the
+  per-image size (`GetImageSize`).
 - Query helpers: width, height, mip levels, array layers, `IsArray`, faces, `IsCubemap`, Vulkan format,
   block layout of any format (`FormatInfo`, `TextureFormatInfo.FromVkFormat`), color model,
   transfer function (sRGB/linear), supercompression scheme, image size/offset, row pitch, raw data.
@@ -117,7 +119,8 @@ if (texture.NeedsTranscoding)
 TextureFormatInfo info = texture.FormatInfo!;      // e.g. 4x4x1 block, 16 bytes for BC7
 ulong offset = texture.GetImageOffset(level: 0, layer: 0, faceSlice: 0);
 IntPtr data   = texture.GetTextureData(offset);
-ulong  size   = texture.GetImageSize(0);
+ulong  size   = texture.GetImageSize(0);       // one image (one face/layer) of level 0
+ulong  level  = texture.GetLevelSize(0);      // the whole level: all layers, faces or depth slices
 ```
 
 ### 3. Create a KTX2 texture from a PNG, compress it and write it
