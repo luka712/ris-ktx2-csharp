@@ -28,16 +28,6 @@
           PackagePath="runtimes\"
           CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\README.md" Pack="true" PackagePath="\" Visible="false" />
-    <None Update="runtimes\linux\x64\native\libris_ktx2.so">
-      <Pack>true</Pack>
-      <PackagePath>runtimes/</PackagePath>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Update="runtimes\linux\x64\native\libris_ktx2.so">
-      <Pack>true</Pack>
-      <PackagePath>runtimes/</PackagePath>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
   </ItemGroup>
 
   <ItemGroup>

@@ -25,4 +25,28 @@
     </None>
   </ItemGroup>
 
+  <!--
+    Silk.NET loads libwgpu_native from the application folder or from runtimes/<rid>/native, where <rid> is the
+    runtime identifier of the OS (for example ubuntu.24.04-x64). Distros that .NET's RID graph does not know, such as
+    TUXEDO OS (tuxedo.24.04-x64), never match the linux-x64 folder that Silk.NET.WebGPU.Native.WGPU ships, so the
+    example fails with FileNotFoundException. Copy the wgpu-native library of that package next to the executable.
+    Building with -r <rid> or publishing already puts it there.
+  -->
+  <Target Name="CopyWgpuNativeNextToApp" AfterTargets="Build" Condition="'$(RuntimeIdentifier)' == ''">
+    <PropertyGroup>
+      <_WgpuArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</_WgpuArch>
+      <_WgpuNativeRid Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux-$(_WgpuArch)</_WgpuNativeRid>
+      <_WgpuNativeRid Condition="$([MSBuild]::IsOSPlatform('Windows'))">win-$(_WgpuArch)</_WgpuNativeRid>
+      <_WgpuNativeRid Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx-$(_WgpuArch)</_WgpuNativeRid>
+      <_WgpuNativeFile Condition="$([MSBuild]::IsOSPlatform('Linux'))">libwgpu_native.so</_WgpuNativeFile>
+      <_WgpuNativeFile Condition="$([MSBuild]::IsOSPlatform('Windows'))">wgpu_native.dll</_WgpuNativeFile>
+      <_WgpuNativeFile Condition="$([MSBuild]::IsOSPlatform('OSX'))">libwgpu_native.dylib</_WgpuNativeFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <_WgpuNativePackage Include="@(PackageReference)" Condition="'%(Identity)' == 'Silk.NET.WebGPU.Native.WGPU'" />
+      <_WgpuNativeLib Include="$(NuGetPackageRoot)silk.net.webgpu.native.wgpu/%(_WgpuNativePackage.Version)/runtimes/$(_WgpuNativeRid)/native/$(_WgpuNativeFile)" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_WgpuNativeLib)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true"
+          Condition="'@(_WgpuNativePackage)' != '' And Exists('%(_WgpuNativeLib.Identity)')" />
+  </Target>
 </Project>

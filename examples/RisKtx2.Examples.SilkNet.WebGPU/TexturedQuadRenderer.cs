@@ -122,14 +122,15 @@ public unsafe sealed class TexturedQuadRenderer : IDisposable
         var shaderCodePtr = SilkMarshal.StringToPtr(shaderCode);
         var shaderModuleDescriptor = new ShaderModuleWGSLDescriptor
         {
-            Chain = new ChainedStruct { SType = SType.ShaderModuleWgsldescriptor },
+            Chain = new ChainedStruct { SType = SType.ShaderModuleWgslDescriptor },
             Code = (byte*)shaderCodePtr
         };
 
-        var shaderModule = _wgpu.DeviceCreateShaderModule(_device, new ShaderModuleDescriptor
+        var shaderModuleDesc = new ShaderModuleDescriptor
         {
             NextInChain = (ChainedStruct*)&shaderModuleDescriptor
-        });
+        };
+        var shaderModule = _wgpu.DeviceCreateShaderModule(_device, in shaderModuleDesc);
 
         SilkMarshal.Free(shaderCodePtr);
 
@@ -276,7 +277,7 @@ public unsafe sealed class TexturedQuadRenderer : IDisposable
             Entries = bindGroupEntries
         };
 
-        bindGroup = _wgpu.DeviceCreateBindGroup(_device, bindGroupDescriptor);
+        bindGroup = _wgpu.DeviceCreateBindGroup(_device, in bindGroupDescriptor);
         return pipeline;
     }
 
