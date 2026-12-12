@@ -433,6 +433,87 @@ internal class NativeApiTest
 
     #endregion
 
+    #region Level size
+
+    private static Ktx2Texture CreateMipmapped(uint size, uint levels, uint layers = 1, bool isArray = false, uint faces = 1)
+    {
+        return new Ktx2Texture(new KtxTextureCreateInfo
+        {
+            BaseWidth = size,
+            BaseHeight = size,
+            VkFormat = VkFormat.R8G8B8A8_UNORM,
+            NumLevels = levels,
+            NumLayers = layers,
+            IsArray = isArray,
+            NumFaces = faces,
+        });
+    }
+
+    [Test]
+    public void Test_GetLevelSize_MipChain()
+    {
+        using var texture = CreateMipmapped(8, 4);
+        Assert.Multiple(() =>
+        {
+            Assert.That(texture.NumLevels, Is.EqualTo(4));
+            Assert.That(texture.GetLevelSize(0), Is.EqualTo(8u * 8u * 4u));
+            Assert.That(texture.GetLevelSize(1), Is.EqualTo(4u * 4u * 4u));
+            Assert.That(texture.GetLevelSize(2), Is.EqualTo(2u * 2u * 4u));
+            Assert.That(texture.GetLevelSize(3), Is.EqualTo(1u * 1u * 4u));
+            Assert.That(texture.GetLevelSize(0), Is.EqualTo(texture.GetImageSize(0)));
+            // Out of range.
+            Assert.That(texture.GetLevelSize(4), Is.EqualTo(0));
+            Assert.That(texture.GetLevelSize(100), Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public void Test_GetLevelSize_Cube_And_Array()
+    {
+        using var cube = CreateMipmapped(8, 2, faces: 6);
+        using var array = CreateMipmapped(8, 2, layers: 3, isArray: true);
+        using var cubeArray = CreateMipmapped(8, 1, layers: 2, isArray: true, faces: 6);
+        Assert.Multiple(() =>
+        {
+            Assert.That(cube.IsCubemap, Is.True);
+            Assert.That(cube.GetLevelSize(0), Is.EqualTo(6u * 8u * 8u * 4u));
+            Assert.That(cube.GetLevelSize(1), Is.EqualTo(6u * 4u * 4u * 4u));
+            Assert.That(cube.GetImageSize(0), Is.EqualTo(8u * 8u * 4u), "GetImageSize is one face.");
+
+            Assert.That(array.IsArray, Is.True);
+            Assert.That(array.GetLevelSize(0), Is.EqualTo(3u * 8u * 8u * 4u));
+            Assert.That(array.GetLevelSize(1), Is.EqualTo(3u * 4u * 4u * 4u));
+
+            Assert.That(cubeArray.GetLevelSize(0), Is.EqualTo(2u * 6u * 8u * 8u * 4u));
+        });
+    }
+
+    [Test]
+    public void Test_GetLevelSize_Follows_Transcoding()
+    {
+        using var texture = CreateMipmapped(8, 1);
+        texture.CompressBasis(new KtxBasisParams { Uastc = true, ThreadCount = 2 });
+        texture.TranscodeBasis(KtxTranscodeFormat.BC7_RGBA);
+        // BC7: one 4x4 block of 16 bytes per 4x4 texels -> 4 blocks.
+        Assert.That(texture.GetLevelSize(0), Is.EqualTo(4u * 16u));
+    }
+
+    [Test]
+    public void Test_GetWGPUTextureFormat_Bgra_And_Packed_Rgba()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(KtxWebGPU.GetTextureFormat(VkFormat.B8G8R8A8_UNORM), Is.EqualTo(WGPUTextureFormat.BGRA8Unorm));
+            Assert.That(KtxWebGPU.GetTextureFormat(VkFormat.B8G8R8A8_SRGB), Is.EqualTo(WGPUTextureFormat.BGRA8UnormSrgb));
+            Assert.That(KtxWebGPU.GetTextureFormat(VkFormat.A8B8G8R8_UNORM_PACK32), Is.EqualTo(WGPUTextureFormat.RGBA8Unorm));
+            Assert.That(KtxWebGPU.GetTextureFormat(VkFormat.A8B8G8R8_SRGB_PACK32), Is.EqualTo(WGPUTextureFormat.RGBA8UnormSrgb));
+            Assert.That((uint)WGPUTextureFormat.BGRA8Unorm, Is.EqualTo(0x1B));
+            Assert.That((uint)WGPUTextureFormat.BGRA8UnormSrgb, Is.EqualTo(0x1C));
+        });
+    }
+
+    #endregion
+
     #region ASTC
 
     [Test]
