@@ -7,9 +7,15 @@ using Silk.NET.Windowing;
 namespace RisKtx2.Examples.SilkNet;
 
 /// <summary>
-/// WebGPU example demonstrating KTX2 texture loading and rendering.
-/// Shows how to load, transcode, and upload compressed textures to the GPU.
+/// WebGPU example demonstrating KTX2 texture loading and upload via Silk.NET.
+/// Rendering boilerplate lives in <see cref="TexturedQuadRenderer"/>.
 /// </summary>
+/// <remarks>
+/// Silk.NET.WebGPU 2.x targets an older webgpu.h than ris-ktx2-cpp, so
+/// <see cref="Ktx2Texture.WGPUUpload"/> cannot be used here. Upload is done with
+/// Silk.NET <c>QueueWriteTexture</c> instead; <see cref="KtxWebGPU.GetTextureFormat"/>
+/// is still used as a pure format lookup (converted by name).
+/// </remarks>
 public unsafe class Program
 {
     #region Constants
@@ -23,28 +29,20 @@ public unsafe class Program
 
     #region Fields
 
-    // Window and WebGPU core
     private IWindow _window = null!;
     private WebGPU _wgpu = null!;
 
-    // WebGPU objects
     private Instance* _instance;
     private Surface* _surface;
     private Adapter* _adapter;
     private Device* _device;
     private Queue* _queue;
-    private SwapChain* _swapChain;
 
-    // Rendering resources
-    private RenderPipeline* _pipeline;
-    private BindGroup* _bindGroup;
     private Silk.NET.WebGPU.Texture* _texture;
     private TextureView* _textureView;
     private Sampler* _sampler;
-    private Silk.NET.WebGPU.Buffer* _vertexBuffer;
-    private Silk.NET.WebGPU.Buffer* _indexBuffer;
 
-    private uint _indexCount;
+    private TexturedQuadRenderer? _renderer;
 
     private PfnErrorCallback _errorCallback;
     private bool _bcFormatsSupported;
@@ -85,10 +83,8 @@ public unsafe class Program
 
     private void OnLoad()
     {
-        // Initialize WebGPU API
         _wgpu = WebGPU.GetApi();
 
-        // Create WebGPU instance
         var instanceDescriptor = new InstanceDescriptor();
         _instance = _wgpu.CreateInstance(&instanceDescriptor);
 
@@ -97,13 +93,8 @@ public unsafe class Program
             throw new Exception("Failed to create WebGPU instance");
         }
 
-        // Create window surface for rendering
         _surface = _window.CreateWebGPUSurface(_wgpu, _instance);
-
-        // Request GPU adapter
         _adapter = RequestAdapter();
-
-        // Request logical device with required features
         _device = RequestDevice();
 
         // Print validation errors instead of failing silently (wgpu-native otherwise only panics later on the invalid object)
@@ -112,22 +103,13 @@ public unsafe class Program
             Console.Error.WriteLine($"WebGPU {type} error: {SilkMarshal.PtrToString((nint)message)}"));
         _wgpu.DeviceSetUncapturedErrorCallback(_device, _errorCallback, null);
 
-        // Get command queue
         _queue = _wgpu.DeviceGetQueue(_device);
-
-        // Configure surface for presentation
         ConfigureSurface();
 
-        // Load and prepare resources
         LoadTexture(TEST_TEXTURE_PATH);
-        CreatePipeline();
-        CreateGeometry();
+        _renderer = new TexturedQuadRenderer(_wgpu, _device, _queue, _surface, _adapter, _sampler, _textureView);
     }
 
-    /// <summary>
-    /// Requests a GPU adapter from the WebGPU instance.
-    /// Prefers high-performance adapters compatible with our surface.
-    /// </summary>
     private Adapter* RequestAdapter()
     {
         Adapter* adapter = null;
@@ -157,10 +139,6 @@ public unsafe class Program
         return adapter;
     }
 
-    /// <summary>
-    /// Requests a logical device from the adapter.
-    /// Requires BC texture compression support (common on desktop GPUs).
-    /// </summary>
     private Device* RequestDevice()
     {
         Device* device = null;
@@ -168,7 +146,6 @@ public unsafe class Program
 
         int featuresCount = 0;
 
-        // Check if adapter supports required BC texture compression feature
         if (_wgpu.AdapterHasFeature(_adapter, FeatureName.TextureCompressionBC))
         {
             _bcFormatsSupported = true;
@@ -187,7 +164,6 @@ public unsafe class Program
             featuresCount++;
         }
 
-        // Request BC compression feature
         var features = stackalloc FeatureName[featuresCount];
         var index = 0;
         if (_bcFormatsSupported)
@@ -204,7 +180,7 @@ public unsafe class Program
         }
 
         deviceDescriptor.RequiredFeatures = features;
-        deviceDescriptor.RequiredFeatureCount = (nuint) featuresCount;
+        deviceDescriptor.RequiredFeatureCount = (nuint)featuresCount;
 
         _wgpu.AdapterRequestDevice(_adapter, &deviceDescriptor, new PfnRequestDeviceCallback((status, deviceHandle, message, _) =>
         {
@@ -226,10 +202,6 @@ public unsafe class Program
         return device;
     }
 
-    /// <summary>
-    /// Configures the surface for presentation.
-    /// Sets up swap chain with preferred format and VSync.
-    /// </summary>
     private void ConfigureSurface()
     {
         var surfaceFormat = _wgpu.SurfaceGetPreferredFormat(_surface, _adapter);
@@ -251,15 +223,12 @@ public unsafe class Program
     #region Texture Loading
 
     /// <summary>
-    /// Loads a KTX2 texture file, transcodes if needed, and uploads to GPU.
-    /// Handles multiple mip levels and compressed formats.
+    /// Loads a KTX2 texture file, transcodes if needed, and uploads mip levels with Silk.NET.
     /// </summary>
     private void LoadTexture(string path)
     {
         using var ktx2Texture = new Ktx2Texture(path);
 
-        // Transcode Basis Universal to BC7 if needed
-        // BC7 provides high quality and is widely supported on desktop
         if (ktx2Texture.NeedsTranscoding)
         {
             if (_bcFormatsSupported)
@@ -280,22 +249,12 @@ public unsafe class Program
             }
         }
 
-        // Block layout of the (transcoded) format, read from libktx: 4x4/16 bytes for BC7, 1x1/4 bytes for RGBA8, ...
         TextureFormatInfo formatInfo = ktx2Texture.FormatInfo
             ?? throw new NotSupportedException($"Texture has no usable VkFormat: {ktx2Texture.VkFormat}");
 
-        // NOTE: Ktx2Texture.WGPUUpload is deliberately NOT used here. ris-ktx2-cpp is built against the current
-        // webgpu-native/webgpu-headers webgpu.h (WGPUStringView labels and proc names, 64-bit WGPUTextureUsage,
-        // renumbered enums). Silk.NET.WebGPU 2.23 and the wgpu-native it bundles use an older webgpu.h:
-        // wgpuGetProcAddress takes (device, const char*) and WGPUTextureDescriptor has a different layout, so
-        // KtxWebGPU.Load + WGPUUpload against this wgpu-native would call functions with the wrong ABI and crash.
-        // With an implementation built against the current header (recent wgpu-native or Dawn), the whole block
-        // below collapses to:
-        //     KtxWebGPU.Load(NativeLibrary.GetExport(wgpuLibrary, "wgpuGetProcAddress"));
-        //     var texture = ktx2Texture.WGPUUpload((IntPtr)_device, (IntPtr)_queue);
-        // KtxWebGPU.GetTextureFormat is a pure lookup (no WebGPU calls), so it is used, converted by name.
+        Console.WriteLine($"Uploading {path}: {ktx2Texture.Width}x{ktx2Texture.Height}, {ktx2Texture.NumLevels} level(s), " +
+                          $"{ktx2Texture.VkFormat} ({formatInfo}), WebGPU {KtxWebGPU.GetTextureFormat(ktx2Texture.VkFormat)}");
 
-        // Create GPU texture descriptor
         var textureDescriptor = new TextureDescriptor
         {
             Size = new Extent3D
@@ -313,27 +272,19 @@ public unsafe class Program
 
         _texture = _wgpu.DeviceCreateTexture(_device, &textureDescriptor);
 
-        // Upload each mip level
-        // For compressed formats, dimensions must be aligned to block size (4x4 for BC7)
         for (uint level = 0; level < ktx2Texture.NumLevels; level++)
         {
-            // Get texture data for this mip level
             var data = ktx2Texture.GetTextureData(ktx2Texture.GetImageOffset(level, 0, 0));
             var size = ktx2Texture.GetImageSize(level);
 
-            // Calculate mip level dimensions
             uint logicalWidth = Math.Max(1, ktx2Texture.Width >> (int)level);
             uint logicalHeight = Math.Max(1, ktx2Texture.Height >> (int)level);
 
-            // Round up to whole blocks for block-compressed formats (a no-op for uncompressed formats)
             uint blocksY = formatInfo.GetBlocksPerColumn(logicalHeight);
             uint physicalWidth = formatInfo.GetBlocksPerRow(logicalWidth) * formatInfo.BlockWidth;
             uint physicalHeight = blocksY * formatInfo.BlockHeight;
-
-            // One row of blocks, e.g. width / 4 * 16 bytes for BC7, width * 4 bytes for RGBA8
             uint bytesPerRow = (uint)formatInfo.GetBytesPerRow(logicalWidth);
 
-            // Define destination in texture
             var imageCopyTexture = new ImageCopyTexture
             {
                 Texture = _texture,
@@ -342,15 +293,13 @@ public unsafe class Program
                 Aspect = TextureAspect.All
             };
 
-            // Define source data layout
             var textureDataLayout = new TextureDataLayout
             {
                 Offset = 0,
                 BytesPerRow = bytesPerRow,
-                RowsPerImage = blocksY, // In blocks
+                RowsPerImage = blocksY,
             };
 
-            // Define copy extent (must be block-aligned)
             var extent = new Extent3D
             {
                 Width = physicalWidth,
@@ -358,11 +307,9 @@ public unsafe class Program
                 DepthOrArrayLayers = 1
             };
 
-            // Upload texture data to GPU
             _wgpu.QueueWriteTexture(_queue, &imageCopyTexture, (void*)data, (nuint)size, &textureDataLayout, &extent);
         }
 
-        // Create texture view for shader access
         var viewDescriptor = new TextureViewDescriptor
         {
             Format = textureDescriptor.Format,
@@ -376,7 +323,6 @@ public unsafe class Program
 
         _textureView = _wgpu.TextureCreateView(_texture, &viewDescriptor);
 
-        // Create sampler with linear filtering and mipmapping
         var samplerDescriptor = new SamplerDescriptor
         {
             AddressModeU = AddressMode.ClampToEdge,
@@ -393,338 +339,17 @@ public unsafe class Program
 
     #endregion
 
-    #region Pipeline Creation
+    #region Rendering / Cleanup
 
-    /// <summary>
-    /// Creates the render pipeline with shaders, vertex layout, and bind groups.
-    /// </summary>
-    private void CreatePipeline()
-    {
-        // WGSL shader code for textured quad rendering
-        const string shaderCode = @"
-struct VertexOutput {
-    @builtin(position) position: vec4<f32>,
-    @location(0) texCoord: vec2<f32>,
-}
+    private void OnRender(double deltaTime) => _renderer?.Render();
 
-@vertex
-fn vs_main(@location(0) position: vec2<f32>, @location(1) texCoord: vec2<f32>) -> VertexOutput {
-    var output: VertexOutput;
-    output.position = vec4<f32>(position, 0.0, 1.0);
-    output.texCoord = texCoord;
-    return output;
-}
-
-@group(0) @binding(0) var texSampler: sampler;
-@group(0) @binding(1) var tex: texture_2d<f32>;
-
-@fragment
-fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
-    return textureSample(tex, texSampler, input.texCoord);
-}
-";
-
-        // Create shader module from WGSL code
-        var shaderCodePtr = SilkMarshal.StringToPtr(shaderCode);
-        var shaderModuleDescriptor = new ShaderModuleWGSLDescriptor
-        {
-            Chain = new ChainedStruct { SType = SType.ShaderModuleWgsldescriptor },
-            Code = (byte*)shaderCodePtr
-        };
-
-        var shaderModule = _wgpu.DeviceCreateShaderModule(_device, new ShaderModuleDescriptor
-        {
-            NextInChain = (ChainedStruct*)&shaderModuleDescriptor
-        });
-
-        SilkMarshal.Free(shaderCodePtr);
-
-        // Create bind group layout for sampler and texture
-        var bindGroupLayoutEntries = stackalloc BindGroupLayoutEntry[2];
-
-        // Binding 0: Sampler
-        bindGroupLayoutEntries[0] = new BindGroupLayoutEntry
-        {
-            Binding = 0,
-            Visibility = ShaderStage.Fragment,
-            Sampler = new SamplerBindingLayout { Type = SamplerBindingType.Filtering }
-        };
-
-        // Binding 1: Texture
-        bindGroupLayoutEntries[1] = new BindGroupLayoutEntry
-        {
-            Binding = 1,
-            Visibility = ShaderStage.Fragment,
-            Texture = new TextureBindingLayout
-            {
-                SampleType = TextureSampleType.Float,
-                ViewDimension = TextureViewDimension.Dimension2D
-            }
-        };
-
-        var bindGroupLayoutDescriptor = new BindGroupLayoutDescriptor
-        {
-            EntryCount = 2,
-            Entries = bindGroupLayoutEntries
-        };
-
-        var bindGroupLayout = _wgpu.DeviceCreateBindGroupLayout(_device, in bindGroupLayoutDescriptor);
-
-        // Create pipeline layout
-        var pipelineLayoutDescriptor = new PipelineLayoutDescriptor
-        {
-            BindGroupLayoutCount = 1,
-            BindGroupLayouts = &bindGroupLayout
-        };
-
-        var pipelineLayout = _wgpu.DeviceCreatePipelineLayout(_device, in pipelineLayoutDescriptor);
-
-        // Define vertex attributes: position (vec2) + texCoord (vec2)
-        var vertexAttributes = stackalloc VertexAttribute[2];
-        vertexAttributes[0] = new VertexAttribute
-        {
-            Format = VertexFormat.Float32x2,
-            Offset = 0,
-            ShaderLocation = 0 // position
-        };
-        vertexAttributes[1] = new VertexAttribute
-        {
-            Format = VertexFormat.Float32x2,
-            Offset = 8, // 2 floats * 4 bytes
-            ShaderLocation = 1 // texCoord
-        };
-
-        var vertexBufferLayout = new VertexBufferLayout
-        {
-            ArrayStride = 16, // 4 floats * 4 bytes
-            StepMode = VertexStepMode.Vertex,
-            AttributeCount = 2,
-            Attributes = vertexAttributes
-        };
-
-        // Get surface format for render target
-        var swapChainFormat = _wgpu.SurfaceGetPreferredFormat(_surface, _adapter);
-
-        // Marshal shader entry point names
-        var vsEntryPtr = SilkMarshal.StringToPtr("vs_main");
-        var fsEntryPtr = SilkMarshal.StringToPtr("fs_main");
-
-        // Define blend state
-        var blendState = stackalloc BlendState[1];
-        blendState[0] = new BlendState
-        {
-            Color = new BlendComponent
-            {
-                SrcFactor = BlendFactor.SrcAlpha,
-                DstFactor = BlendFactor.OneMinusSrcAlpha,
-                Operation = BlendOperation.Add
-            },
-            Alpha = new BlendComponent
-            {
-                SrcFactor = BlendFactor.One,
-                DstFactor = BlendFactor.Zero,
-                Operation = BlendOperation.Add
-            }
-        };
-
-        // Define color target state
-        var colorTargetState = stackalloc ColorTargetState[1];
-        colorTargetState[0] = new ColorTargetState
-        {
-            Format = swapChainFormat,
-            WriteMask = ColorWriteMask.All,
-            Blend = blendState
-        };
-
-        // Define fragment state
-        var fragmentState = stackalloc FragmentState[1];
-        fragmentState[0] = new FragmentState
-        {
-            Module = shaderModule,
-            EntryPoint = (byte*)fsEntryPtr,
-            TargetCount = 1,
-            Targets = colorTargetState
-        };
-
-        // Create render pipeline
-        var pipelineDescriptor = new RenderPipelineDescriptor
-        {
-            Layout = pipelineLayout,
-            Vertex = new VertexState
-            {
-                Module = shaderModule,
-                EntryPoint = (byte*)vsEntryPtr,
-                BufferCount = 1,
-                Buffers = &vertexBufferLayout
-            },
-            Primitive = new PrimitiveState
-            {
-                Topology = PrimitiveTopology.TriangleList,
-                FrontFace = FrontFace.Ccw,
-                CullMode = CullMode.None
-            },
-            Multisample = new MultisampleState
-            {
-                Count = 1,
-                Mask = ~0u
-            },
-            Fragment = fragmentState
-        };
-
-        _pipeline = _wgpu.DeviceCreateRenderPipeline(_device, &pipelineDescriptor);
-
-        SilkMarshal.Free(vsEntryPtr);
-        SilkMarshal.Free(fsEntryPtr);
-
-        // Create bind group with actual sampler and texture view
-        var bindGroupEntries = stackalloc BindGroupEntry[2];
-        bindGroupEntries[0] = new BindGroupEntry
-        {
-            Binding = 0,
-            Sampler = _sampler
-        };
-        bindGroupEntries[1] = new BindGroupEntry
-        {
-            Binding = 1,
-            TextureView = _textureView
-        };
-
-        var bindGroupDescriptor = new BindGroupDescriptor
-        {
-            Layout = bindGroupLayout,
-            EntryCount = 2,
-            Entries = bindGroupEntries
-        };
-
-        _bindGroup = _wgpu.DeviceCreateBindGroup(_device, bindGroupDescriptor);
-    }
-
-    #endregion
-
-    #region Geometry Creation
-
-    /// <summary>
-    /// Creates vertex and index buffers for a textured quad.
-    /// Quad is centered at origin with size 1x1 in NDC space.
-    /// </summary>
-    private void CreateGeometry()
-    {
-        // Quad vertices: position (xy) + texCoord (uv)
-        float[] vertices =
-        [
-            -0.5f, -0.5f,   0f, 1f,
-             0.5f, -0.5f,   1f, 1f,
-             0.5f,  0.5f,   1f, 0f,
-            -0.5f,  0.5f,   0f, 0f
-        ];
-
-        // Two triangles forming a quad
-        ushort[] indices = [0, 1, 2, 2, 3, 0];
-        _indexCount = (uint)indices.Length;
-
-        // Create and upload vertex buffer
-        fixed (float* verticesPtr = vertices)
-        {
-            var vertexBufferDescriptor = new BufferDescriptor
-            {
-                Size = (ulong)(vertices.Length * sizeof(float)),
-                Usage = BufferUsage.Vertex | BufferUsage.CopyDst,
-                MappedAtCreation = false
-            };
-
-            _vertexBuffer = _wgpu.DeviceCreateBuffer(_device, &vertexBufferDescriptor);
-            _wgpu.QueueWriteBuffer(_queue, _vertexBuffer, 0, verticesPtr, (nuint)vertexBufferDescriptor.Size);
-        }
-
-        // Create and upload index buffer
-        fixed (ushort* indicesPtr = indices)
-        {
-            var indexBufferDescriptor = new BufferDescriptor
-            {
-                Size = (ulong)(indices.Length * sizeof(ushort)),
-                Usage = BufferUsage.Index | BufferUsage.CopyDst,
-                MappedAtCreation = false
-            };
-
-            _indexBuffer = _wgpu.DeviceCreateBuffer(_device, &indexBufferDescriptor);
-            _wgpu.QueueWriteBuffer(_queue, _indexBuffer, 0, indicesPtr, (nuint)indexBufferDescriptor.Size);
-        }
-    }
-
-    #endregion
-
-    #region Rendering
-
-    /// <summary>
-    /// Renders a frame with the textured quad.
-    /// Called every frame by the window.
-    /// </summary>
-    private void OnRender(double deltaTime)
-    {
-        // Get current frame's texture from swap chain
-        SurfaceTexture nextTexture = new();
-        _wgpu.SurfaceGetCurrentTexture(_surface, ref nextTexture);
-
-        // Create texture view for rendering
-        var nextTextureView = _wgpu.TextureCreateView(nextTexture.Texture, null);
-
-        // Create command encoder for recording GPU commands
-        var commandEncoder = _wgpu.DeviceCreateCommandEncoder(_device, null);
-
-        // Begin render pass with clear color
-        var colorAttachment = new RenderPassColorAttachment
-        {
-            View = nextTextureView,
-            LoadOp = LoadOp.Clear,
-            StoreOp = StoreOp.Store,
-            ClearValue = new Color { R = 0.95, G = 0.5, B = 0.6, A = 1.0 }
-        };
-
-        var renderPassDescriptor = new RenderPassDescriptor
-        {
-            ColorAttachmentCount = 1,
-            ColorAttachments = &colorAttachment
-        };
-
-        var renderPass = _wgpu.CommandEncoderBeginRenderPass(commandEncoder, &renderPassDescriptor);
-
-        // Set pipeline and resources
-        _wgpu.RenderPassEncoderSetPipeline(renderPass, _pipeline);
-        _wgpu.RenderPassEncoderSetBindGroup(renderPass, 0, _bindGroup, 0, null);
-        _wgpu.RenderPassEncoderSetVertexBuffer(renderPass, 0, _vertexBuffer, 0, ulong.MaxValue);
-        _wgpu.RenderPassEncoderSetIndexBuffer(renderPass, _indexBuffer, IndexFormat.Uint16, 0, ulong.MaxValue);
-
-        // Draw indexed quad (6 indices, 2 triangles)
-        _wgpu.RenderPassEncoderDrawIndexed(renderPass, _indexCount, 1, 0, 0, 0);
-
-        _wgpu.RenderPassEncoderEnd(renderPass);
-
-        // Finish encoding and submit to GPU
-        var commandBuffer = _wgpu.CommandEncoderFinish(commandEncoder, null);
-        _wgpu.QueueSubmit(_queue, 1, &commandBuffer);
-
-        // Present the rendered frame
-        _wgpu.SurfacePresent(_surface);
-    }
-
-    #endregion
-
-    #region Cleanup
-
-    /// <summary>
-    /// Releases all WebGPU resources.
-    /// Called when the window is closing.
-    /// </summary>
     private void OnClosing()
     {
-        // Release resources in reverse order of creation
-        if (_vertexBuffer != null) _wgpu.BufferRelease(_vertexBuffer);
-        if (_indexBuffer != null) _wgpu.BufferRelease(_indexBuffer);
-        if (_bindGroup != null) _wgpu.BindGroupRelease(_bindGroup);
+        _renderer?.Dispose();
+
         if (_sampler != null) _wgpu.SamplerRelease(_sampler);
         if (_textureView != null) _wgpu.TextureViewRelease(_textureView);
         if (_texture != null) _wgpu.TextureRelease(_texture);
-        if (_pipeline != null) _wgpu.RenderPipelineRelease(_pipeline);
         if (_queue != null) _wgpu.QueueRelease(_queue);
         if (_device != null) _wgpu.DeviceRelease(_device);
         if (_adapter != null) _wgpu.AdapterRelease(_adapter);
@@ -742,8 +367,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     private static TextureFormat ToSilkTextureFormat(VkFormat vkFormat)
     {
         // ris_ktxGetWGPUTextureFormat returns values of the current webgpu.h. Silk.NET.WebGPU 2.23 numbers its
-        // TextureFormat enum after an older header (e.g. RGBA8Unorm is 0x12 there vs 0x16 here), so the value
-        // cannot be cast; the names match apart from casing, so convert by name.
+        // TextureFormat enum after an older header, so convert by name rather than casting the value.
         WGPUTextureFormat format = KtxWebGPU.GetTextureFormat(vkFormat);
         if (format == WGPUTextureFormat.Undefined ||
             !Enum.TryParse(format.ToString(), ignoreCase: true, out TextureFormat silkFormat))
@@ -752,15 +376,6 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         }
 
         return silkFormat;
-    }
-
-    /// <summary>
-    /// Aligns a value to the specified alignment (power of 2).
-    /// Used for aligning texture dimensions to compressed format block sizes.
-    /// </summary>
-    private static uint AlignTo(uint value, uint alignment)
-    {
-        return (value + alignment - 1) & ~(alignment - 1);
     }
 
     #endregion
