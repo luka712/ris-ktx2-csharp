@@ -23,6 +23,8 @@ project** that needs to work with `.ktx2` textures.
 | [`examples/RisKtx2.Example/`](./examples/RisKtx2.Example) | Console example: inspect, load from memory, transcode, compress. |
 | [`examples/RisKtx2.Examples.OpenTK/`](./examples/RisKtx2.Examples.OpenTK) | OpenTK (OpenGL) viewer. |
 | [`examples/RisKtx2.Examples.SilkNet.WebGPU/`](./examples/RisKtx2.Examples.SilkNet.WebGPU) | Silk.NET WebGPU viewer. |
+| [`examples/RisKtx2.Examples.SilkNet.Vulkan/`](./examples/RisKtx2.Examples.SilkNet.Vulkan) | Silk.NET Vulkan viewer (`VkUpload`). |
+| [`examples/RisKtx2.Examples.SilkNet.OpenGL/`](./examples/RisKtx2.Examples.SilkNet.OpenGL) | Silk.NET OpenGL viewer (`GLUpload`). |
 | [`scripts/`](./scripts) | `fetch-native.sh` / `fetch-native.ps1`: download the native library. |
 | [`RisKtx2.slnx`](./RisKtx2.slnx) | Solution. |
 
