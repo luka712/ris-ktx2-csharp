@@ -69,11 +69,6 @@ public class Ktx2Texture : IKtx2Texture
     }
 
     /// <summary>
-    /// The constructor for the KtxTexture class.
-    /// It takes a pointer to a native KTX texture object.
-    /// </summary>
-    /// <param name="texturePtr">The pointer.</param>
-    /// <summary>
     /// Loads a KTX2 texture from the bytes of a .ktx2 file in memory (wraps <c>ris_ktxTexture2_CreateFromMemory</c>).
     /// The bytes are only read during the call.
     /// </summary>
@@ -118,6 +113,11 @@ public class Ktx2Texture : IKtx2Texture
         }
     }
 
+    /// <summary>
+    /// Wraps a pointer to a native KTX texture object. The new instance takes ownership of the pointer
+    /// and destroys the native texture when disposed.
+    /// </summary>
+    /// <param name="texturePtr">The pointer to the native <c>ktxTexture2</c>.</param>
     internal Ktx2Texture(IntPtr texturePtr)
     {
         NativeResolver.Setup();
@@ -140,7 +140,8 @@ public class Ktx2Texture : IKtx2Texture
     public uint Height => ris_ktxTexture2_GetHeight(TexturePtr);
 
     /// <summary>
-    /// Gets the data size.
+    /// Gets the total size in bytes of the image data currently held by the texture
+    /// (all mip levels, layers and faces). It changes after transcoding, compression and deflate.
     /// </summary>
     public ulong DataSize => ris_ktxTexture2_GetDataSize(TexturePtr);
 
@@ -149,6 +150,10 @@ public class Ktx2Texture : IKtx2Texture
     /// </summary>
     public SupercompressionScheme SupercompressionScheme => ris_ktxTexture2_GetSupercompressionScheme(TexturePtr);
 
+    /// <summary>
+    /// Gets the size in bytes of one element of the texture's images: one texel for uncompressed formats,
+    /// or one block for block-compressed formats. 0 once the texture has been disposed.
+    /// </summary>
     public uint ElementSize => ris_ktxTexture2_GetElementSize(TexturePtr);
 
     /// <summary>
@@ -158,6 +163,11 @@ public class Ktx2Texture : IKtx2Texture
     /// </summary>
     public bool NeedsTranscoding => ris_ktxTexture2_NeedsTranscoding(TexturePtr);
 
+    /// <summary>
+    /// Gets a pointer to the native image data (the same data as returned by the native <c>GetData</c>), or
+    /// <see cref="IntPtr.Zero"/> if no image data is loaded. The memory is owned by the texture: do not free it
+    /// and do not use it after the texture is disposed.
+    /// </summary>
     public IntPtr DataPtr => ris_ktxTexture2_GetPData(TexturePtr);
 
     /// <inheritdoc/>
@@ -198,10 +208,12 @@ public class Ktx2Texture : IKtx2Texture
     }
 
     /// <summary>
-    /// Gets the size of the image data for a specific mip level.
+    /// Gets the size in bytes of one image (a single layer, face or depth slice) at a mip level.
+    /// Use <see cref="GetLevelSize"/> for the whole level. <c>mipLevel</c> must be less than <see cref="NumLevels"/>;
+    /// the result is undefined otherwise.
     /// </summary>
     /// <param name="mipLevel">The mip level.</param>
-    /// <returns>The size of the image.</returns>
+    /// <returns>The size of one image in bytes.</returns>
     public ulong GetImageSize(uint mipLevel)
     {
         return ris_ktxTexture2_GetImageSize(TexturePtr, mipLevel);
@@ -224,7 +236,7 @@ public class Ktx2Texture : IKtx2Texture
     /// Gets the row pitch (the number of bytes between the start of one row of pixel data and the start of the next row) for a specific mip level.
     /// </summary>
     /// <param name="mipLevel">The mip level.</param>
-    /// <returns>The size of row pitch.</returns>
+    /// <returns>The row pitch in bytes. For block-compressed formats a row is one row of blocks.</returns>
     public uint GetRowPitch(uint mipLevel)
     {
         return ris_ktxTexture2_GetRowPitch(TexturePtr, mipLevel);
@@ -474,7 +486,8 @@ public class Ktx2Texture : IKtx2Texture
     }
 
     /// <summary>
-    /// Gets the number of mipmap levels.
+    /// Gets the number of mip levels stored in the texture (1 if it has no mipmaps).
+    /// If <see cref="GenerateMipmaps"/> is true, the remaining levels are meant to be generated on upload.
     /// </summary>
     public uint NumLevels => ris_ktxTexture2_GetNumLevels(TexturePtr);
 

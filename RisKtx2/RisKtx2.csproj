@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
 
     <!-- NuGet package metadata -->
     <PackageId>RisKtx2</PackageId>
@@ -21,7 +22,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Native ris_ktx2 binaries (not tracked in git, see scripts/fetch-native.*).
+    <!-- Native ris_ktx2 binaries, committed in runtimes/<rid>/native/ from the ris-ktx2-cpp release
+         (update them with scripts/fetch-native.*).
          Copied to the output for local development and packed as runtimes/<rid>/native/. -->
     <None Include="runtimes\**\*"
           Pack="true"

@@ -15,7 +15,7 @@ namespace RisKtx2.Native
 
         [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
         internal static extern IntPtr ris_stbi_load(
-            string filename,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string filename,
             out int width,
             out int height,
             out int channels_in_file,

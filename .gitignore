@@ -429,5 +429,7 @@ FodyWeavers.xsd
 *.msp
 
 
-# Native ris_ktx2 binaries are downloaded from the ris-ktx2-cpp releases (scripts/fetch-native.*)
-RisKtx2/runtimes/
+# DocFX output and generated API metadata (docs/)
+docs/_site/
+docs/api/*.yml
+docs/api/.manifest

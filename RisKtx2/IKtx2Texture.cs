@@ -24,7 +24,8 @@
         uint Height { get; }
 
         /// <summary>
-        /// Gets the data size.
+        /// Gets the total size in bytes of the image data currently held by the texture
+        /// (all mip levels, layers and faces). It changes after transcoding, compression and deflate.
         /// </summary>
         ulong DataSize { get; }
 
@@ -36,10 +37,12 @@
         bool NeedsTranscoding { get; }
 
         /// <summary>
-        /// Gets the size of the image data for a specific mip level.
+        /// Gets the size in bytes of one image (a single layer, face or depth slice) at a mip level.
+        /// Use <see cref="GetLevelSize"/> for the whole level. <c>mipLevel</c> must be less than <see cref="NumLevels"/>;
+        /// the result is undefined otherwise.
         /// </summary>
         /// <param name="mipLevel">The mip level.</param>
-        /// <returns>The size of the image.</returns>
+        /// <returns>The size of one image in bytes.</returns>
         ulong GetImageSize(uint mipLevel);
 
         /// <summary>
@@ -54,7 +57,7 @@
         /// Gets the row pitch (the number of bytes between the start of one row of pixel data and the start of the next row) for a specific mip level.
         /// </summary>
         /// <param name="mipLevel">The mip level.</param>
-        /// <returns>The size of a row pitch.</returns>
+        /// <returns>The row pitch in bytes. For block-compressed formats a row is one row of blocks.</returns>
         uint GetRowPitch(uint mipLevel);
 
         /// <summary>
@@ -145,9 +148,12 @@
         void DeflateZstd( uint compressionLevel);
         
         /// <summary>
-        /// Gets the raw texture data from the native KTX texture object.
+        /// Gets a pointer to the native image data, advanced by <paramref name="offset"/> bytes.
+        /// Use <see cref="GetImageOffset"/> to find the offset of a level, layer and face. The memory is owned
+        /// by the texture: do not free it and do not use it after the texture is disposed.
         /// </summary>
-        /// <returns>The texture data as an int ptr.</returns>
+        /// <param name="offset">The byte offset from the start of the image data.</param>
+        /// <returns>The pointer to the data at the offset.</returns>
         IntPtr GetTextureData(ulong offset = 0);
 
         /// <summary>
@@ -160,7 +166,8 @@
         byte[] GetTextureDataAsByteArray(uint level = 0, uint layer = 0, uint faceSlice = 0);
 
         /// <summary>
-        /// Gets the number of mipmap levels.
+        /// Gets the number of mip levels stored in the texture (1 if it has no mipmaps).
+        /// If <see cref="GenerateMipmaps"/> is true, the remaining levels are meant to be generated on upload.
         /// </summary>
         uint NumLevels { get; }
 

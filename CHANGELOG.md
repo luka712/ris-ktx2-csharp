@@ -23,12 +23,13 @@ Requires ris-ktx2-cpp 0.1.0.
 - `scripts/fetch-native.sh` / `scripts/fetch-native.ps1` download the native library from the ris-ktx2-cpp releases.
 - `NativeResolver.LibraryPath` and the `RIS_KTX2_NATIVE_PATH` environment variable to point at a native library, e.g. a local build.
 - CI runs the tests.
+- API documentation: the package now ships its XML documentation (`GenerateDocumentationFile`) so IntelliSense shows descriptions, every public type and member is documented, and a DocFX site (`docs/`) with articles and the API reference can be built with `dotnet docfx docs/docfx.json` and is published to GitHub Pages.
 
 ### Changed
 - Follows ris-ktx2-cpp `a364844`: the native `ris_ktxLoadWebGPU` is now `ris_ktxLoadWGPU` (header `ris_ktxWGPU.hpp`); the public C# name `KtxWebGPU.Load` is unchanged. The texture parameter of the P/Invoke declarations is named `This`, as in the C headers.
 - `KtxWebGPU.GetTextureFormat` also maps `B8G8R8A8_UNORM`/`_SRGB` to `BGRA8Unorm`/`BGRA8UnormSrgb` and `A8B8G8R8_UNORM_PACK32`/`_SRGB_PACK32` to `RGBA8Unorm`/`RGBA8UnormSrgb`. `WGPUTextureFormat` gained `BGRA8Unorm` and `BGRA8UnormSrgb`.
 - The native C++ library moved to its own repository, [ris-ktx2-cpp](https://github.com/luka712/ris-ktx2-cpp). This repository now contains only the C# bindings.
-- Native binaries are no longer checked in; they are downloaded from the ris-ktx2-cpp releases (self-contained, one library per platform). Supported: Windows x64/arm64, Linux x64/arm64, macOS arm64.
+- Native binaries for the five desktop RIDs (Windows x64/arm64, Linux x64/arm64, macOS arm64) are committed in `RisKtx2/runtimes/<rid>/native/` from the ris-ktx2-cpp v0.1.0 release (self-contained, one library per platform); `scripts/fetch-native.sh` / `scripts/fetch-native.ps1` update them.
 - Project renamed: `RisKtx2.Managed/RisKtx2/*` moved to the repository root (`RisKtx2.slnx`, `RisKtx2/`, `RisKtx2.Tests/`, `examples/`).
 - Native call failures throw `KtxException` (a subclass of `Exception`) instead of `Exception`.
 - `GetTextureFormatInfo(VkFormat)` supports every format libktx supports instead of five.

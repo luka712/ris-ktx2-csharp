@@ -107,6 +107,38 @@ namespace RisKtx2.Tests
         }
 
         /// <summary>
+        /// Test writing and loading a KTX texture through a path with non-ASCII characters.
+        /// </summary>
+        [Test]
+        public void Test_Write_And_Load_NonAscii_Path()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "ünï täst-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string path = Path.Combine(dir, "tëxture öutput.ktx2");
+                uint width, height;
+                using (var texture = CreateAndFillTexture())
+                {
+                    width = texture.Width;
+                    height = texture.Height;
+                    texture.WriteToNamedFile(path);
+                }
+
+                Assert.That(File.Exists(path), "Output KTX file should exist at the non-ASCII path.");
+                Assert.That(Directory.GetFiles(dir), Has.Length.EqualTo(1), "Only the expected file should be written.");
+
+                using var loaded = new Ktx2Texture(path);
+                Assert.That(loaded.Width, Is.EqualTo(width));
+                Assert.That(loaded.Height, Is.EqualTo(height));
+            }
+            finally
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+
+        /// <summary>
         /// Test getting the image offset for a specific mip level, layer, and face.
         /// </summary>
         [Test]

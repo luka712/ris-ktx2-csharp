@@ -25,6 +25,7 @@ project** that needs to work with `.ktx2` textures.
 | [`examples/RisKtx2.Examples.SilkNet.WebGPU/`](./examples/RisKtx2.Examples.SilkNet.WebGPU) | Silk.NET WebGPU viewer. |
 | [`examples/RisKtx2.Examples.SilkNet.Vulkan/`](./examples/RisKtx2.Examples.SilkNet.Vulkan) | Silk.NET Vulkan viewer (`VkUpload`). |
 | [`examples/RisKtx2.Examples.SilkNet.OpenGL/`](./examples/RisKtx2.Examples.SilkNet.OpenGL) | Silk.NET OpenGL viewer (`GLUpload`). |
+| [`docs/`](./docs) | DocFX documentation site: articles and the generated API reference. |
 | [`scripts/`](./scripts) | `fetch-native.sh` / `fetch-native.ps1`: download the native library. |
 | [`RisKtx2.slnx`](./RisKtx2.slnx) | Solution. |
 
@@ -87,8 +88,12 @@ Build instructions, licenses and the C ABI are documented there. Public C header
 ### 1. Reference the library
 
 Use the `RisKtx2` NuGet package, or add a project reference to
-[`RisKtx2/RisKtx2.csproj`](./RisKtx2/RisKtx2.csproj). When referencing the project, first download
-the native binaries (they are not checked into git):
+[`RisKtx2/RisKtx2.csproj`](./RisKtx2/RisKtx2.csproj). The native binaries for the five desktop
+platforms are committed in `RisKtx2/runtimes/<rid>/native/`, taken from the
+[ris-ktx2-cpp v0.1.0 release](https://github.com/luka712/ris-ktx2-cpp/releases), and are copied to
+your output directory. To update them to a newer ris-ktx2-cpp release, run
+`scripts/fetch-native.sh` / `scripts/fetch-native.ps1` (the version comes from
+`<RisKtx2NativeVersion>` in `RisKtx2.csproj`):
 
 ```bash
 ./scripts/fetch-native.sh                 # all platforms, version from RisKtx2.csproj
@@ -99,7 +104,7 @@ the native binaries (they are not checked into git):
 ./scripts/fetch-native.ps1 -Rids win-x64
 ```
 
-They land in `RisKtx2/runtimes/<rid>/native/` and are copied to your output directory.
+They land in `RisKtx2/runtimes/<rid>/native/`; commit the updated files.
 
 ### 2. Load an existing `.ktx2` texture
 
@@ -196,12 +201,33 @@ dotnet run --project examples/RisKtx2.Example -- [file.ktx2] [--out <dir>]
 
 ---
 
+## Documentation
+
+The public API is documented with XML comments, which ship in the NuGet package so IntelliSense shows them.
+[`docs/`](./docs) holds a [DocFX](https://dotnet.github.io/docfx/) site with an overview, articles (getting started,
+loading and transcoding, creating and compressing, GPU upload, the native library) and the generated API reference.
+It is published to GitHub Pages from `main` by [`.github/workflows/docs.yml`](./.github/workflows/docs.yml).
+
+Build and view it locally (DocFX is a local .NET tool, see [`.config/dotnet-tools.json`](./.config/dotnet-tools.json)):
+
+```bash
+dotnet tool restore
+dotnet docfx docs/docfx.json --serve   # builds docs/_site and serves it at http://localhost:8080
+```
+
+The output (`docs/_site`) and the generated `docs/api/*.yml` are git-ignored.
+
+---
+
 ## Native library
 
-The native binaries are **not** checked into git. `scripts/fetch-native.sh` / `scripts/fetch-native.ps1`
-download the ris-ktx2-cpp release named by `<RisKtx2NativeVersion>` in
-[`RisKtx2.csproj`](./RisKtx2/RisKtx2.csproj), verify `SHA256SUMS.txt`, and place the library under
-`RisKtx2/runtimes/<rid>/native/`. CI does the same before building and packing; a Release build
+The native binaries for the five desktop RIDs (linux-x64, linux-arm64, osx-arm64, win-x64 and win-arm64)
+are committed in `RisKtx2/runtimes/<rid>/native/`, from the
+[ris-ktx2-cpp v0.1.0 release](https://github.com/luka712/ris-ktx2-cpp/releases). To update them to a new
+release, run `scripts/fetch-native.sh` / `scripts/fetch-native.ps1`: they download the ris-ktx2-cpp
+release named by `<RisKtx2NativeVersion>` in [`RisKtx2.csproj`](./RisKtx2/RisKtx2.csproj), verify
+`SHA256SUMS.txt`, and place the library under `RisKtx2/runtimes/<rid>/native/`. CI does the same
+before building and packing; a Release build
 fails if no native binary is present, so a package without one is never published.
 
 At run time the library is looked up in this order (see `NativeResolver`):
@@ -222,8 +248,7 @@ At run time the library is looked up in this order (see `NativeResolver`):
 - **C# tests** — NUnit, in [`RisKtx2.Tests/`](./RisKtx2.Tests):
 
   ```bash
-  ./scripts/fetch-native.sh 0.1.0 linux-x64   # or set RIS_KTX2_NATIVE_PATH
-  dotnet test RisKtx2.slnx
+  dotnet test RisKtx2.slnx   # uses the committed native libraries; or set RIS_KTX2_NATIVE_PATH
   ```
 
 ---

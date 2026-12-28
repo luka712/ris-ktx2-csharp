@@ -69,16 +69,21 @@ public enum KhrDfModel : uint
         DXT1/BC1 with one channel is opaque
         DXT1/BC1 with a cosited alpha sample is transparent */
     KHR_DF_MODEL_DXT1A = 128U,
+    /// <summary>Alias of <see cref="KHR_DF_MODEL_DXT1A"/> (BC1 with a cosited alpha sample).</summary>
     KHR_DF_MODEL_BC1A = 128U,
 
     /** DXT2/DXT3/BC2, with explicit 4-bit alpha */
     KHR_DF_MODEL_DXT2 = 129U,
+    /// <summary>Alias of <see cref="KHR_DF_MODEL_DXT2"/> (BC2, explicit 4-bit alpha).</summary>
     KHR_DF_MODEL_DXT3 = 129U,
+    /// <summary>Alias of <see cref="KHR_DF_MODEL_DXT2"/> (BC2, explicit 4-bit alpha).</summary>
     KHR_DF_MODEL_BC2 = 129U,
 
     /** DXT4/DXT5/BC3, with interpolated alpha */
     KHR_DF_MODEL_DXT4 = 130U,
+    /// <summary>Alias of <see cref="KHR_DF_MODEL_DXT4"/> (BC3, interpolated alpha).</summary>
     KHR_DF_MODEL_DXT5 = 130U,
+    /// <summary>Alias of <see cref="KHR_DF_MODEL_DXT4"/> (BC3, interpolated alpha).</summary>
     KHR_DF_MODEL_BC3 = 130U,
 
     /** BC4 - single channel interpolated 8-bit data
@@ -132,5 +137,6 @@ public enum KhrDfModel : uint
     UASTC = 166U,
 
     /* Proprietary formats (ATITC, etc.) should follow */
+    /// <summary>The largest possible model value (255); not a real color model.</summary>
     KHR_DF_MODEL_MAX = 0xFFU
 }

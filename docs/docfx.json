@@ -1,0 +1,37 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dotnet/docfx/main/schemas/docfx.schema.json",
+  "metadata": [
+    {
+      "src": [
+        {
+          "src": "../RisKtx2",
+          "files": [ "RisKtx2.csproj" ]
+        }
+      ],
+      "dest": "api",
+      "properties": {
+        "TargetFramework": "net10.0",
+        "RisKtx2SkipNativeCheck": "true"
+      }
+    }
+  ],
+  "build": {
+    "content": [
+      {
+        "files": [ "api/**.yml", "api/index.md" ]
+      },
+      {
+        "files": [ "articles/**.md", "articles/**/toc.yml", "toc.yml", "index.md" ]
+      }
+    ],
+    "output": "_site",
+    "template": [ "default", "modern" ],
+    "globalMetadata": {
+      "_appTitle": "RisKtx2",
+      "_appName": "RisKtx2",
+      "_appFooter": "RisKtx2 - C# bindings for KTX2 textures. Built with DocFX.",
+      "_enableSearch": true,
+      "pdf": false
+    }
+  }
+}

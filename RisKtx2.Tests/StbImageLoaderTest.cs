@@ -379,5 +379,32 @@ internal class StbImageLoaderTest
         Assert.That(image, Is.Not.Null);
     }
 
+    /// <summary>
+    /// Test loading an image through a path with non-ASCII characters.
+    /// </summary>
+    [Test]
+    public void Test_Load_NonAscii_Path()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "ünï täst-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string path = Path.Combine(dir, "tëst ïmage.png");
+            File.Copy(TEST_PNG, path);
+
+            var loader = new StbImageLoader();
+            var expected = loader.Load(TEST_PNG, 4);
+            var image = loader.Load(path, 4);
+
+            Assert.That(image.Width, Is.EqualTo(expected.Width));
+            Assert.That(image.Height, Is.EqualTo(expected.Height));
+            Assert.That(image.Bytes, Is.EqualTo(expected.Bytes));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     #endregion
 }

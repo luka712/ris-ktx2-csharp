@@ -4,41 +4,121 @@
     /// The KtxErrorCode enumeration defines the various error codes that can be returned by functions in the KTX library.
     /// These error codes provide information about the type of error that occurred during operations such as loading, transcoding, or uploading textures. By using these error codes, developers can handle errors more effectively and provide better feedback to users when issues arise with KTX texture processing.
     /// </summary>
+    /// <remarks>
+    /// The values match <c>KTX_error_code</c> in libktx's <c>ktx.h</c>. Most methods of <see cref="Ktx2Texture"/>
+    /// report a failure by throwing a <see cref="KtxException"/> that carries the code.
+    /// </remarks>
     public enum KtxErrorCode : int
     {
         /// <summary>
         /// The operation was successful.
         /// </summary>
         KTX_SUCCESS = 0,
-        KTX_FILE_DATA_ERROR, /*!< The data in the file is inconsistent with the spec. */
-        KTX_FILE_ISPIPE, /*!< The file is a pipe or named pipe. */
+
+        /// <summary>
+        /// The data in the file is inconsistent with the KTX specification.
+        /// </summary>
+        KTX_FILE_DATA_ERROR,
+
+        /// <summary>
+        /// The file is a pipe or named pipe, which cannot be used here.
+        /// </summary>
+        KTX_FILE_ISPIPE,
 
         /// <summary>
         /// The target file could not be opened.
         /// </summary>
         KTX_FILE_OPEN_FAILED,
-        KTX_FILE_OVERFLOW, /*!< The operation would exceed the max file size. */
-        KTX_FILE_READ_ERROR, /*!< An error occurred while reading from the file. */
-        KTX_FILE_SEEK_ERROR, /*!< An error occurred while seeking in the file. */
-        KTX_FILE_UNEXPECTED_EOF, /*!< File does not have enough data to satisfy request. */
-        KTX_FILE_WRITE_ERROR, /*!< An error occurred while writing to the file. */
-        KTX_GL_ERROR, /*!< GL operations resulted in an error. */
+
+        /// <summary>
+        /// The operation would exceed the maximum file size.
+        /// </summary>
+        KTX_FILE_OVERFLOW,
+
+        /// <summary>
+        /// An error occurred while reading from the file.
+        /// </summary>
+        KTX_FILE_READ_ERROR,
+
+        /// <summary>
+        /// An error occurred while seeking in the file.
+        /// </summary>
+        KTX_FILE_SEEK_ERROR,
+
+        /// <summary>
+        /// The file does not have enough data to satisfy the request (it is truncated).
+        /// </summary>
+        KTX_FILE_UNEXPECTED_EOF,
+
+        /// <summary>
+        /// An error occurred while writing to the file.
+        /// </summary>
+        KTX_FILE_WRITE_ERROR,
+
+        /// <summary>
+        /// An OpenGL operation resulted in an error. The GL error code is reported separately by the upload call.
+        /// </summary>
+        KTX_GL_ERROR,
 
         /// <summary>
         /// The operation is not allowed in the current state.
         /// </summary>
         KTX_INVALID_OPERATION,
-        KTX_INVALID_VALUE, /*!< A parameter value was not valid. */
-        KTX_NOT_FOUND, /*!< Requested metadata key or required dynamically loaded GPU function was not found. */
-        KTX_OUT_OF_MEMORY, /*!< Not enough memory to complete the operation. */
-        KTX_TRANSCODE_FAILED, /*!< Transcoding of block compressed texture failed. */
-        KTX_UNKNOWN_FILE_FORMAT, /*!< The file not a KTX file */
-        KTX_UNSUPPORTED_TEXTURE_TYPE, /*!< The KTX file specifies an unsupported texture type. */
-        KTX_UNSUPPORTED_FEATURE, /*!< Feature not included in in-use library or not yet implemented. */
-        KTX_LIBRARY_NOT_LINKED, /*!< Library dependency (OpenGL or Vulkan) not linked into application. */
-        KTX_DECOMPRESS_LENGTH_ERROR, /*!< Decompressed byte count does not match expected byte size */
-        KTX_DECOMPRESS_CHECKSUM_ERROR, /*!< Checksum mismatch when decompressing */
-        KTX_ERROR_MAX_ENUM = KTX_DECOMPRESS_CHECKSUM_ERROR /*!< For safety checks. */
+
+        /// <summary>
+        /// A parameter value was not valid.
+        /// </summary>
+        KTX_INVALID_VALUE,
+
+        /// <summary>
+        /// The requested metadata key, or a required dynamically loaded GPU function, was not found.
+        /// </summary>
+        KTX_NOT_FOUND,
+
+        /// <summary>
+        /// There was not enough memory to complete the operation.
+        /// </summary>
+        KTX_OUT_OF_MEMORY,
+
+        /// <summary>
+        /// Transcoding of the block-compressed texture failed.
+        /// </summary>
+        KTX_TRANSCODE_FAILED,
+
+        /// <summary>
+        /// The data is not a KTX file.
+        /// </summary>
+        KTX_UNKNOWN_FILE_FORMAT,
+
+        /// <summary>
+        /// The KTX file specifies a texture type that is not supported.
+        /// </summary>
+        KTX_UNSUPPORTED_TEXTURE_TYPE,
+
+        /// <summary>
+        /// The feature is not included in the library in use, or is not implemented yet.
+        /// </summary>
+        KTX_UNSUPPORTED_FEATURE,
+
+        /// <summary>
+        /// A library dependency (OpenGL or Vulkan) is not linked into the application.
+        /// </summary>
+        KTX_LIBRARY_NOT_LINKED,
+
+        /// <summary>
+        /// The decompressed byte count does not match the expected size.
+        /// </summary>
+        KTX_DECOMPRESS_LENGTH_ERROR,
+
+        /// <summary>
+        /// A checksum mismatch occurred while decompressing.
+        /// </summary>
+        KTX_DECOMPRESS_CHECKSUM_ERROR,
+
+        /// <summary>
+        /// The highest valid error code; used for range checks.
+        /// </summary>
+        KTX_ERROR_MAX_ENUM = KTX_DECOMPRESS_CHECKSUM_ERROR
     }
 
     /// <summary>
@@ -75,17 +155,20 @@
         /// </summary>
         TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT = 0x01,
 
+        /// <summary>
+        /// Load the raw key-value data block instead of parsing it into individual key-value pairs.
+        /// </summary>
         TEXTURE_CREATE_RAW_KVDATA_BIT = 0x02,
 
-        /*!< Load the raw key-value data instead of
-             creating a @c ktxHashList from it. */
+        /// <summary>
+        /// Skip any key-value data. This overrides <see cref="TEXTURE_CREATE_RAW_KVDATA_BIT"/>.
+        /// </summary>
         TEXTURE_CREATE_SKIP_KVDATA_BIT = 0x04,
 
-        /*!< Skip any key-value data. This overrides
-             the RAW_KVDATA_BIT. */
+        /// <summary>
+        /// Load a texture that is compatible with the rules of the <c>KHR_texture_basisu</c> glTF extension.
+        /// </summary>
         TEXTURE_CREATE_CHECK_GLTF_BASISU_BIT = 0x08
-        /*!< Load texture compatible with the rules
-             of KHR_texture_basisu glTF extension */
     }
 
 }
