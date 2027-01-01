@@ -1,0 +1,162 @@
+name: Publish NuGet Package
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches:
+      - development
+      - main
+  workflow_dispatch:
+
+jobs:
+  build_and_publish:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # NuGet trusted publishing (OIDC)
+      contents: write   # Tag and GitHub release on main
+
+    steps:
+      # Checkout repository
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Extract version from CHANGELOG.md
+      - name: Extract version from CHANGELOG.md
+        id: extract_version
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/development" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "❌ Publishing is only supported from the development and main branches (got $GITHUB_REF)."
+            exit 1
+          fi
+
+          if [ ! -f CHANGELOG.md ]; then
+            echo "❌ CHANGELOG.md not found!"
+            exit 1
+          fi
+
+          BASE_VERSION=$(grep -m1 -oP '(?<=## \[)[^]]+' CHANGELOG.md)
+
+          if [ -z "$BASE_VERSION" ]; then
+            echo "❌ Could not extract version from CHANGELOG.md"
+            exit 1
+          fi
+
+          if [ "$GITHUB_REF" = "refs/heads/development" ]; then
+            DATETIME=$(date -u +'%Y%m%d%H%M%S')
+            VERSION="${BASE_VERSION}-preview.${DATETIME}"
+            echo "Preview version: $VERSION"
+          else
+            VERSION="$BASE_VERSION"
+            echo "Found version: $VERSION"
+          fi
+
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+
+      # Setup .NET
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # Download the prebuilt native ris_ktx2 binaries from the ris-ktx2-cpp releases.
+      # Set the repository variable RIS_KTX2_CPP_TAG to use another tag (e.g. a pre-release).
+      - name: Fetch native ris_ktx2
+        env:
+          RIS_KTX2_CPP_TAG: ${{ vars.RIS_KTX2_CPP_TAG }}
+        run: ./scripts/fetch-native.sh
+
+      # Build
+      - name: Build
+        run: dotnet build ./RisKtx2.slnx --configuration Release /p:GeneratePackageOnBuild=false
+
+      # Test (Linux x64 native binary)
+      - name: Test
+        run: dotnet test ./RisKtx2.Tests/RisKtx2.Tests.csproj --configuration Release --no-build
+
+      # Pack with preview or release version
+      - name: Pack
+        run: |
+          rm -rf ./artifacts
+          # Pack only the library; examples also produce packages, which were never published.
+          dotnet pack ./RisKtx2/RisKtx2.csproj \
+            --configuration Release \
+            --no-build \
+            -o ./artifacts \
+            /p:PackageVersion=${{ env.VERSION }}
+
+      # Find NuGet package
+      - name: Find NuGet packages
+        id: find_pkgs
+        run: |
+          shopt -s nullglob
+          packages=(./artifacts/*.nupkg)
+          ls -l ./artifacts || true
+
+          if [ ${#packages[@]} -eq 0 ]; then
+            echo "❌ No NuGet packages found!"
+            exit 1
+          fi
+
+          for pkg in "${packages[@]}"; do
+            if [ "$pkg" != "./artifacts/RisKtx2.${VERSION}.nupkg" ]; then
+              echo "❌ Unexpected package $pkg (expected version $VERSION)."
+              exit 1
+            fi
+          done
+
+          {
+            echo "packages<<EOF"
+            printf '%s\n' "${packages[@]}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      # NuGet trusted publishing: exchange the GitHub OIDC token for a short-lived API key.
+      # The matching policy on nuget.org is bound to this workflow file (.github/workflows/publish.yml).
+      - name: NuGet Login
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: lerkapic
+
+      # Publish to NuGet
+      - name: Publish NuGet packages
+        run: |
+          while IFS= read -r pkg; do
+            [[ -z "$pkg" ]] && continue
+            echo "Publishing $pkg"
+            dotnet nuget push "$pkg" \
+              --api-key ${{ steps.login.outputs.NUGET_API_KEY }} \
+              --source https://api.nuget.org/v3/index.json \
+              --skip-duplicate
+          done <<< "${{ steps.find_pkgs.outputs.packages }}"
+
+      # Create and push git tag
+      - name: Create and push git tag
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          if git rev-parse "v${{ env.VERSION }}" >/dev/null 2>&1; then
+            echo "Tag already exists. Skipping."
+          else
+            git tag "v${{ env.VERSION }}"
+            git push origin "v${{ env.VERSION }}"
+          fi
+
+      # Create GitHub Release
+      - name: Create GitHub Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: ${{ env.VERSION }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            ${{ steps.find_pkgs.outputs.packages }}
+          overwrite: true
