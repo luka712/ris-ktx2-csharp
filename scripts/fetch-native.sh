@@ -8,7 +8,7 @@
 #
 # Environment:
 #   RIS_KTX2_CPP_REPO  GitHub repository to download from (default: luka712/ris-ktx2-cpp)
-#   RIS_KTX2_CPP_TAG   release tag (default: v<version>), e.g. v0.1.0-dev.12 for a pre-release
+#   RIS_KTX2_CPP_TAG   release tag (default: v<version>), e.g. v0.2.0-dev.12 for a pre-release
 #   RIS_KTX2_CPP_BASE_URL  download base URL (default: https://github.com/<repo>/releases/download/<tag>), for mirrors
 set -euo pipefail
 
@@ -72,6 +72,7 @@ for RID in "${RIDS[@]}"; do
     *)     cp -L "$PKG/lib/libris_ktx2.so" "$DEST/" ;;
   esac
   if [[ -d "$PKG/share/ris_ktx2" ]]; then
+    rm -rf "$ROOT/RisKtx2/runtimes/licenses"
     mkdir -p "$ROOT/RisKtx2/runtimes/licenses"
     cp -R "$PKG/share/ris_ktx2/." "$ROOT/RisKtx2/runtimes/licenses/"
   fi

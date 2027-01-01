@@ -1,4 +1,4 @@
-﻿namespace RisKtx2
+namespace RisKtx2
 {
     /// <summary>
     /// The KtxTexture class represents a texture loaded from a KTX file. 
@@ -352,5 +352,111 @@
         /// </summary>
         /// <returns>A new <see cref="IKtx2Texture"/> that is a copy of this texture.</returns>
         IKtx2Texture CreateCopy();
+
+        /// <summary>
+        /// Gets the uncompressed size in bytes of the texture's image data (wraps <c>ris_ktxTexture2_GetDataSizeUncompressed</c>).
+        /// </summary>
+        ulong DataSizeUncompressed => throw new NotSupportedException();
+
+        /// <summary>
+        /// Loads deferred image data into the texture's internal buffer (wraps <c>ris_ktxTexture2_LoadImageData</c>).
+        /// </summary>
+        void LoadImageData() => throw new NotSupportedException();
+
+        /// <summary>
+        /// Loads deferred image data into <paramref name="destination"/> (wraps <c>ris_ktxTexture2_LoadImageData</c>).
+        /// </summary>
+        /// <param name="destination">Buffer to receive the image data.</param>
+        void LoadImageData(Span<byte> destination) => throw new NotSupportedException();
+
+        /// <summary>
+        /// Loads deferred supercompressed image data (still deflated) into the texture's internal buffer
+        /// (wraps <c>ris_ktxTexture2_LoadDeflatedImageData</c>).
+        /// </summary>
+        void LoadDeflatedImageData() => throw new NotSupportedException();
+
+        /// <summary>
+        /// Loads deferred supercompressed image data (still deflated) into <paramref name="destination"/>
+        /// (wraps <c>ris_ktxTexture2_LoadDeflatedImageData</c>).
+        /// </summary>
+        /// <param name="destination">Buffer to receive the deflated image data.</param>
+        void LoadDeflatedImageData(Span<byte> destination) => throw new NotSupportedException();
+
+        /// <summary>
+        /// Sets the transfer function in the texture's DFD (wraps <c>ris_ktxTexture2_SetTransferFunction</c>).
+        /// </summary>
+        /// <param name="transferFunction">The transfer function to set.</param>
+        void SetTransferFunction(KhrDfTransfer transferFunction) => throw new NotSupportedException();
+
+        /// <summary>
+        /// Sets the color primaries in the texture's DFD (wraps <c>ris_ktxTexture2_SetPrimaries</c>).
+        /// </summary>
+        /// <param name="primaries">The color primaries to set.</param>
+        void SetPrimaries(KhrDfPrimaries primaries) => throw new NotSupportedException();
+
+        /// <summary>
+        /// Converts an uncompressed texture to a compact Vulkan format, returning a new texture
+        /// (wraps <c>ris_ktxTexture2_ConvertCompact</c>).
+        /// </summary>
+        /// <param name="vkFormat">The target Vulkan format.</param>
+        /// <returns>The newly created converted texture. The caller is responsible for disposing it.</returns>
+        IKtx2Texture ConvertCompact(VkFormat vkFormat) => throw new NotSupportedException();
+
+        /// <summary>
+        /// Iterates over mip levels of a loaded texture (wraps <c>ris_ktxTexture2_IterateLevels</c>).
+        /// </summary>
+        /// <param name="callback">Callback invoked for each mip level.</param>
+        void IterateLevels(KtxIterateCallback callback) => throw new NotSupportedException();
+
+        /// <summary>
+        /// Iterates over mip levels and faces of a loaded texture (wraps <c>ris_ktxTexture2_IterateLevelFaces</c>).
+        /// </summary>
+        /// <param name="callback">Callback invoked for each mip level and face.</param>
+        void IterateLevelFaces(KtxIterateCallback callback) => throw new NotSupportedException();
+
+        /// <summary>
+        /// Iterates over mip levels and faces, loading each image from the underlying stream
+        /// (wraps <c>ris_ktxTexture2_IterateLoadLevelFaces</c>).
+        /// </summary>
+        /// <param name="callback">Callback invoked for each loaded mip level and face.</param>
+        void IterateLoadLevelFaces(KtxIterateCallback callback) => throw new NotSupportedException();
+
+        /// <summary>
+        /// Gets a value indicating whether the texture contains video metadata (wraps <c>ris_ktxTexture2_IsVideo</c>).
+        /// </summary>
+        bool IsVideo => false;
+
+        /// <summary>
+        /// Gets the video duration in <see cref="Timescale"/> units, or 0 if not a video (wraps <c>ris_ktxTexture2_GetDuration</c>).
+        /// </summary>
+        uint Duration => 0;
+
+        /// <summary>
+        /// Gets the video timescale in ticks per second, or 0 if not a video (wraps <c>ris_ktxTexture2_GetTimescale</c>).
+        /// </summary>
+        uint Timescale => 0;
+
+        /// <summary>
+        /// Gets the video loop count, or 0 if not a video (wraps <c>ris_ktxTexture2_GetLoopcount</c>).
+        /// </summary>
+        uint Loopcount => 0;
+
+        /// <summary>
+        /// Writes the texture in KTX2 format to <paramref name="destination"/> without closing the stream.
+        /// </summary>
+        /// <param name="destination">The writable stream to write KTX2 bytes to.</param>
+        void WriteToStream(Stream destination) => throw new NotSupportedException();
+
+        /// <summary>
+        /// Sets image data for a mip level, layer and face/slice by reading <paramref name="srcSize"/> bytes
+        /// from <paramref name="source"/> without closing the stream.
+        /// </summary>
+        /// <param name="level">The mip level index.</param>
+        /// <param name="layer">The array layer index.</param>
+        /// <param name="faceSlice">The cube face or depth slice index.</param>
+        /// <param name="source">The readable stream containing the image bytes.</param>
+        /// <param name="srcSize">The number of bytes to read from <paramref name="source"/>.</param>
+        void SetImageFromStream(uint level, uint layer, uint faceSlice, Stream source, uint srcSize) =>
+            throw new NotSupportedException();
     }
 }

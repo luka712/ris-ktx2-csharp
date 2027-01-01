@@ -5,7 +5,7 @@ using static RisKtx2.Tests.Constants;
 namespace RisKtx2.Tests;
 
 /// <summary>
-/// Tests for the ris-ktx2-cpp 0.1.0 C API: memory I/O, ASTC decode, layer/face/transfer/format queries,
+/// Tests for the ris-ktx2-cpp 0.2.0 C API: memory I/O, ASTC decode, layer/face/transfer/format queries,
 /// error strings, struct layouts and the graphics upload entry points (argument validation only, no GPU).
 /// </summary>
 [TestFixture]
@@ -27,11 +27,27 @@ internal class NativeApiTest
         Assert.That(Environment.Is64BitProcess, "Layouts are verified for 64-bit processes.");
         Assert.Multiple(() =>
         {
-            Assert.That(Marshal.SizeOf<ris_ktxAstcParams>(), Is.EqualTo(28));
+            Assert.That(Marshal.SizeOf<ris_ktxAstcParams>(), Is.EqualTo(32));
             Assert.That(Marshal.OffsetOf<ris_ktxAstcParams>(nameof(ris_ktxAstcParams.mode)).ToInt32(), Is.EqualTo(16));
             Assert.That(Marshal.OffsetOf<ris_ktxAstcParams>(nameof(ris_ktxAstcParams.threadCount)).ToInt32(), Is.EqualTo(24));
-            Assert.That(Marshal.SizeOf<ris_ktxBasisParams>(), Is.EqualTo(40));
-            Assert.That(Marshal.SizeOf<ris_ktxTextureCreateInfo>(), Is.EqualTo(40));
+            Assert.That(Marshal.OffsetOf<ris_ktxAstcParams>(nameof(ris_ktxAstcParams.perceptual)).ToInt32(), Is.EqualTo(28));
+            Assert.That(Marshal.SizeOf<ris_ktxBasisParams>(), Is.EqualTo(96));
+            Assert.That(Marshal.OffsetOf<ris_ktxBasisParams>(nameof(ris_ktxBasisParams.maxEndpoints)).ToInt32(), Is.EqualTo(40));
+            Assert.That(Marshal.OffsetOf<ris_ktxBasisParams>(nameof(ris_ktxBasisParams.endpointRDOThreshold)).ToInt32(), Is.EqualTo(44));
+            Assert.That(Marshal.OffsetOf<ris_ktxBasisParams>(nameof(ris_ktxBasisParams.maxSelectors)).ToInt32(), Is.EqualTo(48));
+            Assert.That(Marshal.OffsetOf<ris_ktxBasisParams>(nameof(ris_ktxBasisParams.selectorRDOThreshold)).ToInt32(), Is.EqualTo(52));
+            Assert.That(Marshal.OffsetOf<ris_ktxBasisParams>(nameof(ris_ktxBasisParams.noEndpointRDO)).ToInt32(), Is.EqualTo(56));
+            Assert.That(Marshal.OffsetOf<ris_ktxBasisParams>(nameof(ris_ktxBasisParams.noSelectorRDO)).ToInt32(), Is.EqualTo(60));
+            Assert.That(Marshal.OffsetOf<ris_ktxBasisParams>(nameof(ris_ktxBasisParams.separateRGToRGB_A)).ToInt32(), Is.EqualTo(64));
+            Assert.That(Marshal.OffsetOf<ris_ktxBasisParams>(nameof(ris_ktxBasisParams.preSwizzle)).ToInt32(), Is.EqualTo(68));
+            Assert.That(Marshal.OffsetOf<ris_ktxBasisParams>(nameof(ris_ktxBasisParams.uastcRDODictSize)).ToInt32(), Is.EqualTo(72));
+            Assert.That(Marshal.OffsetOf<ris_ktxBasisParams>(nameof(ris_ktxBasisParams.uastcRDOMaxSmoothBlockErrorScale)).ToInt32(), Is.EqualTo(76));
+            Assert.That(Marshal.OffsetOf<ris_ktxBasisParams>(nameof(ris_ktxBasisParams.uastcRDOMaxSmoothBlockStdDev)).ToInt32(), Is.EqualTo(80));
+            Assert.That(Marshal.OffsetOf<ris_ktxBasisParams>(nameof(ris_ktxBasisParams.uastcRDODontFavorSimplerModes)).ToInt32(), Is.EqualTo(84));
+            Assert.That(Marshal.OffsetOf<ris_ktxBasisParams>(nameof(ris_ktxBasisParams.uastcRDONoMultithreading)).ToInt32(), Is.EqualTo(88));
+            Assert.That(Marshal.OffsetOf<ris_ktxBasisParams>(nameof(ris_ktxBasisParams.noSSE)).ToInt32(), Is.EqualTo(92));
+            Assert.That(Marshal.SizeOf<ris_ktxTextureCreateInfo>(), Is.EqualTo(48));
+            Assert.That(Marshal.OffsetOf<ris_ktxTextureCreateInfo>(nameof(ris_ktxTextureCreateInfo.pDfd)).ToInt32(), Is.EqualTo(40));
             Assert.That(Marshal.SizeOf<ris_ktxFormatInfo>(), Is.EqualTo(16));
             Assert.That(Marshal.SizeOf<KtxVulkanTexture>(), Is.EqualTo(72));
             Assert.That(Marshal.OffsetOf<KtxVulkanTexture>(nameof(KtxVulkanTexture.ViewType)).ToInt32(), Is.EqualTo(40));
@@ -200,9 +216,7 @@ internal class NativeApiTest
     [Test]
     public void Test_CubeArray_Is_Created_And_RoundTripped()
     {
-        // Cube arrays are valid KTX2 / libktx / Vulkan textures. WGPUUpload rejects them
-        // with KTX_UNSUPPORTED_TEXTURE_TYPE once KtxWebGPU.Load has been called; that path
-        // is not exercised here because it needs a WebGPU implementation.
+        // Cube arrays are valid KTX2 / libktx / Vulkan / WebGPU textures.
         const uint size = 4;
         const uint layers = 2;
         using var cubeArray = new Ktx2Texture(new KtxTextureCreateInfo
@@ -559,6 +573,14 @@ internal class NativeApiTest
     {
         Assert.Multiple(() =>
         {
+            Assert.That(KtxWebGPU.GetTextureFormat(VkFormat.R8_UNORM), Is.EqualTo(WGPUTextureFormat.R8Unorm));
+            Assert.That(KtxWebGPU.GetTextureFormat(VkFormat.R8_SNORM), Is.EqualTo(WGPUTextureFormat.R8Snorm));
+            Assert.That(KtxWebGPU.GetTextureFormat(VkFormat.R8_UINT), Is.EqualTo(WGPUTextureFormat.R8Uint));
+            Assert.That(KtxWebGPU.GetTextureFormat(VkFormat.R8_SINT), Is.EqualTo(WGPUTextureFormat.R8Sint));
+            Assert.That(KtxWebGPU.GetTextureFormat(VkFormat.R8G8_UNORM), Is.EqualTo(WGPUTextureFormat.RG8Unorm));
+            Assert.That(KtxWebGPU.GetTextureFormat(VkFormat.R8G8_SNORM), Is.EqualTo(WGPUTextureFormat.RG8Snorm));
+            Assert.That(KtxWebGPU.GetTextureFormat(VkFormat.R8G8_UINT), Is.EqualTo(WGPUTextureFormat.RG8Uint));
+            Assert.That(KtxWebGPU.GetTextureFormat(VkFormat.R8G8_SINT), Is.EqualTo(WGPUTextureFormat.RG8Sint));
             Assert.That(KtxWebGPU.GetTextureFormat(VkFormat.R8G8B8A8_UNORM), Is.EqualTo(WGPUTextureFormat.RGBA8Unorm));
             Assert.That(KtxWebGPU.GetTextureFormat(VkFormat.R8G8B8A8_SRGB), Is.EqualTo(WGPUTextureFormat.RGBA8UnormSrgb));
             Assert.That(KtxWebGPU.GetTextureFormat(VkFormat.BC7_UNORM_BLOCK), Is.EqualTo(WGPUTextureFormat.BC7RGBAUnorm));
@@ -592,6 +614,316 @@ internal class NativeApiTest
     public void Test_OpenGL_Load_Null_Throws()
     {
         Assert.Throws<ArgumentNullException>(() => KtxOpenGL.Load(IntPtr.Zero));
+    }
+
+    #endregion
+
+
+    #region v0.2.0 API (extended params, custom DFD, deferred loading, color, ConvertCompact, iterators, video, strings, streams)
+
+    [Test]
+    public void Test_BasisParams_Extended_Options_And_PreSwizzle()
+    {
+        // Extended ETC1S options (endpoints/selectors/RDO/NoSSE)
+        using (var tex = CreateSmallRgbaTexture())
+        {
+            tex.CompressBasis(new KtxBasisParams
+            {
+                Uastc = false,
+                CompressionLevel = 1,
+                MaxEndpoints = 64,
+                EndpointRDOThreshold = 1.25f,
+                MaxSelectors = 64,
+                SelectorRDOThreshold = 1.25f,
+                NoEndpointRDO = true,
+                NoSelectorRDO = true,
+                NoSSE = true,
+            });
+            Assert.That(tex.NeedsTranscoding, Is.True);
+        }
+
+        // Extended UASTC RDO options
+        using (var tex = CreateSmallRgbaTexture())
+        {
+            tex.CompressBasis(new KtxBasisParams
+            {
+                Uastc = true,
+                UastcRDO = true,
+                UastcRDOQualityScalar = 1.5f,
+                UastcRDODictSize = 2048,
+                UastcRDOMaxSmoothBlockErrorScale = 10.0f,
+                UastcRDOMaxSmoothBlockStdDev = 18.0f,
+                UastcRDODontFavorSimplerModes = true,
+                UastcRDONoMultithreading = true,
+            });
+            Assert.That(tex.NeedsTranscoding, Is.True);
+        }
+
+        // PreSwizzle with default InputSwizzle ('r','g','b','a') succeeds and consumes KTXswizzle
+        using (var tex = CreateSmallRgbaTexture())
+        {
+            tex.AddKVPairString("KTXswizzle", "bgra");
+            tex.CompressBasis(new KtxBasisParams
+            {
+                Uastc = true,
+                PreSwizzle = true,
+            });
+            Assert.That(tex.NeedsTranscoding, Is.True);
+            Assert.That(tex.FindStringValue("KTXswizzle"), Is.Null);
+        }
+
+        // PreSwizzle combined with non-default InputSwizzle throws InvalidOperationException
+        using (var tex = CreateSmallRgbaTexture())
+        {
+            Assert.Throws<InvalidOperationException>(() => tex.CompressBasis(new KtxBasisParams
+            {
+                Uastc = true,
+                PreSwizzle = true,
+                InputSwizzle = ['b', 'g', 'r', 'a'],
+            }));
+        }
+    }
+
+    [Test]
+    public void Test_AstcParams_Perceptual()
+    {
+        using var tex = CreateSmallRgbaTexture();
+        tex.CompressAstc(new KtxAstcParams
+        {
+            BlockDimension = KtxPackAstcBlockDimension.KTX_PACK_ASTC_BLOCK_DIMENSION_4X4,
+            QualityLevel = KtxPackAstcQualityLevels.FASTEST,
+            Perceptual = true,
+        });
+        Assert.That(tex.VkFormat, Is.EqualTo(VkFormat.ASTC_4x4_UNORM_BLOCK));
+    }
+
+    [Test]
+    public void Test_CreateInfo_Custom_Dfd()
+    {
+        // Copy a valid DFD from an RGBA8 texture and create a new texture using VkFormat.UNDEFINED + Dfd
+        using var source = CreateSmallRgbaTexture();
+        byte[] dfdBytes = source.GetDfd();
+        Assert.That(dfdBytes.Length, Is.GreaterThan(0));
+        Assert.That(dfdBytes.Length % 4, Is.EqualTo(0));
+
+        uint[] dfdWords = new uint[dfdBytes.Length / 4];
+        Buffer.BlockCopy(dfdBytes, 0, dfdWords, 0, dfdBytes.Length);
+
+        using var custom = new Ktx2Texture(new KtxTextureCreateInfo
+        {
+            VkFormat = VkFormat.UNDEFINED,
+            BaseWidth = 8,
+            BaseHeight = 8,
+            Dfd = dfdWords,
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(custom.Width, Is.EqualTo(8u));
+            Assert.That(custom.Height, Is.EqualTo(8u));
+            Assert.That(custom.VkFormat, Is.EqualTo(VkFormat.UNDEFINED));
+            Assert.That(custom.GetDfd(), Is.EqualTo(dfdBytes));
+        });
+    }
+
+    [Test]
+    public void Test_Deferred_Loading_From_File_And_Memory()
+    {
+        // From file without LOAD_IMAGE_DATA_BIT
+        using (var deferredFile = new Ktx2Texture(TEST_KTX_BASIS_UASTC, KtxTextureCreateFlags.NO_FLAGS))
+        {
+            Assert.That(deferredFile.DataPtr, Is.EqualTo(IntPtr.Zero));
+            Assert.That(deferredFile.DataSizeUncompressed, Is.GreaterThan(0UL));
+
+            deferredFile.LoadImageData();
+            Assert.That(deferredFile.DataPtr, Is.Not.EqualTo(IntPtr.Zero));
+        }
+
+        // From memory without LOAD_IMAGE_DATA_BIT: source array can be discarded/GC'd before LoadImageData
+        Ktx2Texture deferredMem;
+        byte[] expectedBytes;
+        {
+            using var src = CreateSmallRgbaTexture();
+            expectedBytes = src.GetTextureDataAsByteArray();
+            src.DeflateZstd(3);
+            byte[] ktxBytes = src.WriteToMemory();
+            deferredMem = Ktx2Texture.FromMemory(ktxBytes, KtxTextureCreateFlags.NO_FLAGS);
+            Array.Clear(ktxBytes);
+        }
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        using (deferredMem)
+        {
+            Assert.That(deferredMem.DataPtr, Is.EqualTo(IntPtr.Zero));
+            Assert.That(deferredMem.DataSizeUncompressed, Is.EqualTo((ulong)expectedBytes.Length));
+
+            // Load into caller buffer
+            byte[] dest = new byte[deferredMem.DataSizeUncompressed];
+            deferredMem.LoadImageData(dest);
+            Assert.That(dest, Is.EqualTo(expectedBytes));
+        }
+
+        // LoadDeflatedImageData on a Zstd-supercompressed texture
+        using (var src = CreateSmallRgbaTexture())
+        {
+            src.DeflateZstd(3);
+            byte[] ktxBytes = src.WriteToMemory();
+            using var deflatedTex = new Ktx2Texture(ktxBytes, KtxTextureCreateFlags.NO_FLAGS);
+            Assert.That(deflatedTex.SupercompressionScheme, Is.EqualTo(SupercompressionScheme.ZSTD));
+            deflatedTex.LoadDeflatedImageData();
+            Assert.That(deflatedTex.DataPtr, Is.Not.EqualTo(IntPtr.Zero));
+        }
+    }
+
+    [Test]
+    public void Test_SetTransferFunction_And_SetPrimaries()
+    {
+        using var tex = CreateSmallRgbaTexture();
+        Assert.That(tex.TransferFunction, Is.EqualTo(KhrDfTransfer.LINEAR));
+
+        tex.SetTransferFunction(KhrDfTransfer.ITU);
+        Assert.That(tex.TransferFunction, Is.EqualTo(KhrDfTransfer.ITU));
+
+        tex.SetPrimaries(KhrDfPrimaries.BT2020);
+        Assert.That(tex.Primaries, Is.EqualTo(KhrDfPrimaries.BT2020));
+    }
+
+    [Test]
+    public void Test_ConvertCompact()
+    {
+        using var rgba = CreateSmallRgbaTexture();
+        using Ktx2Texture packed = rgba.ConvertCompact(VkFormat.R5G6B5_UNORM_PACK16);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(packed.VkFormat, Is.EqualTo(VkFormat.R5G6B5_UNORM_PACK16));
+            Assert.That(packed.Width, Is.EqualTo(rgba.Width));
+            Assert.That(packed.Height, Is.EqualTo(rgba.Height));
+            Assert.That(packed.DataSize, Is.EqualTo(8UL * 8UL * 2UL));
+        });
+    }
+
+    [Test]
+    public void Test_Iterators_Levels_Faces_Load_And_Exceptions()
+    {
+        // Cube map with 6 faces
+        const uint size = 4;
+        using var cube = new Ktx2Texture(new KtxTextureCreateInfo
+        {
+            BaseWidth = size,
+            BaseHeight = size,
+            VkFormat = VkFormat.R8G8B8A8_UNORM,
+            NumFaces = 6,
+        });
+        for (uint face = 0; face < 6; face++)
+        {
+            var px = new byte[size * size * 4];
+            Array.Fill(px, (byte)(face + 10));
+            cube.SetImageFromMemory(0, 0, face, px, (uint)px.Length);
+        }
+
+        int levelsVisited = 0;
+        cube.IterateLevels((mip, face, w, h, d, pixels) =>
+        {
+            levelsVisited++;
+            Assert.That(mip, Is.EqualTo(0));
+            Assert.That(w, Is.EqualTo((int)size));
+            Assert.That(h, Is.EqualTo((int)size));
+            Assert.That(pixels.Length, Is.EqualTo((int)(size * size * 4 * 6)));
+            return KtxErrorCode.KTX_SUCCESS;
+        });
+        Assert.That(levelsVisited, Is.EqualTo(1));
+
+        var facesSeen = new List<(int face, byte firstByte)>();
+        cube.IterateLevelFaces((mip, face, w, h, d, pixels) =>
+        {
+            facesSeen.Add((face, pixels[0]));
+            return KtxErrorCode.KTX_SUCCESS;
+        });
+        Assert.That(facesSeen.Count, Is.EqualTo(6));
+        Assert.That(facesSeen[5], Is.EqualTo((5, (byte)15)));
+
+        // IterateLoadLevelFaces on a deferred texture loaded from memory
+        byte[] cubeBytes = cube.WriteToMemory();
+        using var deferredCube = Ktx2Texture.FromMemory(cubeBytes, KtxTextureCreateFlags.NO_FLAGS);
+        int loadedFaces = 0;
+        deferredCube.IterateLoadLevelFaces((mip, face, w, h, d, pixels) =>
+        {
+            loadedFaces++;
+            Assert.That(pixels[0], Is.EqualTo((byte)(face + 10)));
+            return KtxErrorCode.KTX_SUCCESS;
+        });
+        Assert.That(loadedFaces, Is.EqualTo(6));
+
+        // Early-stop error code propagation
+        var stopEx = Assert.Throws<KtxException>(() => cube.IterateLevelFaces((_, _, _, _, _, _) => KtxErrorCode.KTX_FILE_UNEXPECTED_EOF));
+        Assert.That(stopEx!.ErrorCode, Is.EqualTo(KtxErrorCode.KTX_FILE_UNEXPECTED_EOF));
+
+        // Managed exception propagation out of native callback
+        var customEx = Assert.Throws<InvalidDataException>(() =>
+            cube.IterateLevelFaces((_, _, _, _, _, _) => throw new InvalidDataException("boom")));
+        Assert.That(customEx!.Message, Is.EqualTo("boom"));
+    }
+
+    [Test]
+    public void Test_Video_Properties_On_Still_Texture()
+    {
+        using var tex = CreateSmallRgbaTexture();
+        Assert.Multiple(() =>
+        {
+            Assert.That(tex.IsVideo, Is.False);
+            Assert.That(tex.Duration, Is.EqualTo(0u));
+            Assert.That(tex.Timescale, Is.EqualTo(0u));
+            Assert.That(tex.Loopcount, Is.EqualTo(0u));
+        });
+    }
+
+    [Test]
+    public void Test_String_Helpers()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(KtxStrings.GetSupercompressionSchemeString(SupercompressionScheme.NONE), Is.Not.Empty);
+            Assert.That(SupercompressionScheme.ZSTD.ToNativeString(), Does.Contain("ZSTD").IgnoreCase);
+            Assert.That(KtxStrings.GetTranscodeFormatString(KtxTranscodeFormat.BC7_RGBA), Does.Contain("BC7").IgnoreCase);
+            Assert.That(KtxTranscodeFormat.RGBA32.ToNativeString(), Does.Contain("RGBA32").IgnoreCase);
+        });
+    }
+
+    [Test]
+    public void Test_Stream_RoundTrip_And_SetImageFromStream_Leave_Streams_Open()
+    {
+        const uint size = 4;
+        var rawPixels = new byte[size * size * 4];
+        for (int i = 0; i < rawPixels.Length; i++) rawPixels[i] = (byte)(i % 251);
+
+        using var pixelStream = new MemoryStream(rawPixels);
+        using var created = new Ktx2Texture(new KtxTextureCreateInfo
+        {
+            BaseWidth = size,
+            BaseHeight = size,
+            VkFormat = VkFormat.R8G8B8A8_UNORM,
+        });
+        created.SetImageFromStream(0, 0, 0, pixelStream, (uint)rawPixels.Length);
+        Assert.That(pixelStream.CanRead, Is.True, "SetImageFromStream must leave the source stream open.");
+
+        using var ktxStream = new MemoryStream();
+        created.WriteToStream(ktxStream);
+        Assert.That(ktxStream.CanWrite, Is.True, "WriteToStream must leave the destination stream open.");
+        Assert.That(ktxStream.Length, Is.GreaterThan(0));
+
+        ktxStream.Position = 0;
+        using var reloaded = Ktx2Texture.FromStream(ktxStream);
+        Assert.That(ktxStream.CanRead, Is.True, "FromStream must leave the source stream open.");
+        Assert.Multiple(() =>
+        {
+            Assert.That(reloaded.Width, Is.EqualTo(size));
+            Assert.That(reloaded.Height, Is.EqualTo(size));
+            Assert.That(reloaded.GetTextureDataAsByteArray(), Is.EqualTo(rawPixels));
+        });
     }
 
     #endregion

@@ -1,7 +1,7 @@
 # Downloads the prebuilt native ris_ktx2 library from the ris-ktx2-cpp GitHub releases
 # into RisKtx2/runtimes/<rid>/native/.
 #
-# Usage: scripts/fetch-native.ps1 [-Version 0.1.0] [-Rids win-x64,linux-x64] [-Tag v0.1.0-dev.12] [-Repo luka712/ris-ktx2-cpp]
+# Usage: scripts/fetch-native.ps1 [-Version 0.2.0] [-Rids win-x64,linux-x64] [-Tag v0.2.0-dev.12] [-Repo luka712/ris-ktx2-cpp]
 param(
     [string]$Version,
     [string[]]$Rids = @('linux-x64', 'linux-arm64', 'win-x64', 'win-arm64', 'osx-arm64'),
@@ -54,6 +54,7 @@ try {
         $share = Join-Path $pkg 'share/ris_ktx2'
         if (Test-Path $share) {
             $licenses = Join-Path $root 'RisKtx2/runtimes/licenses'
+            if (Test-Path $licenses) { Remove-Item $licenses -Recurse -Force }
             New-Item -ItemType Directory -Path $licenses -Force | Out-Null
             Copy-Item (Join-Path $share '*') $licenses -Recurse -Force
         }

@@ -6,10 +6,13 @@
 // From a file:
 using var fromFile = new Ktx2Texture("assets/wall.ktx2");
 
-// From memory (the bytes are only read during the call):
+// From memory:
 byte[] bytes = File.ReadAllBytes("assets/wall.ktx2");
 using var fromBytes = new Ktx2Texture(bytes);
 using var fromSpan = Ktx2Texture.FromMemory(bytes.AsSpan());
+
+// From a Stream (stream is left open):
+using var fromStream = Ktx2Texture.FromStream(stream);
 ```
 
 Both take optional <xref:RisKtx2.KtxTextureCreateFlags>. The default loads the image data.
@@ -26,6 +29,8 @@ Both take optional <xref:RisKtx2.KtxTextureCreateFlags>. The default loads the i
 | Sizes and offsets | `GetImageSize`, `GetLevelSize`, `GetRowPitch`, `GetImageOffset`, `DataSize` |
 | Metadata | `FindValue`, `FindStringValue`, `GetKVPairs`, `AddKVPair`, `DeleteKVPair` |
 | Orientation | `Orientation`: defaults to right, down, out when the file has no `KTXorientation` |
+| Video | `IsVideo`, `Duration`, `Timescale`, `Loopcount` |
+| Enum names | `KtxStrings.GetSupercompressionSchemeString`, `KtxStrings.GetTranscodeFormatString` |
 
 `GetImageSize` is the size of one image (one layer, face or depth slice) of a level. `GetLevelSize` is the size of the whole
 level: all layers, all 6 faces of a cube map or all depth slices. Pass a level less than `NumLevels`.
@@ -72,3 +77,25 @@ After transcoding, `VkFormat`, the data and the sizes reflect the new format. Ty
 ## Decoding ASTC
 
 `DecodeAstc()` decodes an ASTC block-compressed texture back to uncompressed RGBA8 in place.
+
+## Deferred loading and iterating levels
+
+Pass `KtxTextureCreateFlags.NO_FLAGS` to load only the header and metadata first, then load image data on demand (when loading from memory or a stream, RisKtx2 keeps an internal native copy of the source bytes until the texture is disposed):
+
+```csharp
+using var deferred = new Ktx2Texture("assets/wall.ktx2", KtxTextureCreateFlags.NO_FLAGS);
+ulong uncompressedSize = deferred.DataSizeUncompressed;
+
+deferred.LoadImageData(); // or deferred.LoadImageData(destinationSpan)
+// For supercompressed textures, LoadDeflatedImageData() loads the still-deflated payload.
+```
+
+You can also walk levels and faces via callbacks (`IterateLevels`, `IterateLevelFaces`, and `IterateLoadLevelFaces` for deferred textures):
+
+```csharp
+texture.IterateLevelFaces((mipLevel, face, width, height, depth, pixels) =>
+{
+    // pixels is valid only during the callback
+    return KtxErrorCode.KTX_SUCCESS;
+});
+```

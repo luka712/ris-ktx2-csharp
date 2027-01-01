@@ -1,9 +1,35 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using RisKtx2.Native;
 using RisKtx2.Vulkan;
 using static RisKtx2.Native.RisKtx2;
 
 namespace RisKtx2;
+
+/// <summary>
+/// Callback invoked for each image visited by <see cref="Ktx2Texture.IterateLevels"/>,
+/// <see cref="Ktx2Texture.IterateLevelFaces"/> or <see cref="Ktx2Texture.IterateLoadLevelFaces"/>.
+/// </summary>
+/// <param name="mipLevel">The mip level index (0 is the base level).</param>
+/// <param name="face">The cube face index (0 for non-cubemaps, 0..5 for cubemaps).</param>
+/// <param name="width">Width of the image in pixels.</param>
+/// <param name="height">Height of the image in pixels.</param>
+/// <param name="depth">Depth of the image in pixels (1 for 1D/2D textures).</param>
+/// <param name="pixels">
+/// The image bytes for this level/face. The span is only valid for the duration of the callback;
+/// copy the bytes if you need to keep them.
+/// </param>
+/// <returns>
+/// <see cref="KtxErrorCode.KTX_SUCCESS"/> to continue iterating, or another <see cref="KtxErrorCode"/>
+/// to stop iteration and propagate that error.
+/// </returns>
+public delegate KtxErrorCode KtxIterateCallback(
+    int mipLevel,
+    int face,
+    int width,
+    int height,
+    int depth,
+    ReadOnlySpan<byte> pixels);
 
 /// <summary>
 /// The KtxTexture class represents a texture loaded from a KTX file. 
@@ -51,15 +77,30 @@ public class Ktx2Texture : IKtx2Texture
     /// <exception cref="Exception">
     /// Throws an exception if the texture creation fails, providing details about the error code returned by the native function.
     /// </exception>
-    public Ktx2Texture(
+    public unsafe Ktx2Texture(
         KtxTextureCreateInfo createInfo,
         KtxTextureCreateStorage storageAllocation = KtxTextureCreateStorage.ALLOC_STORAGE)
     {
         NativeResolver.Setup();
         TexturePtr = IntPtr.Zero;
         uint storageAllocValue = (uint)storageAllocation;
-        var nativeCreateInfo = createInfo.ToNative();
-        KtxErrorCode errorCode = ris_ktxTexture2_Create(nativeCreateInfo, storageAllocValue, out IntPtr texture);
+        KtxErrorCode errorCode;
+        IntPtr texture;
+
+        if (createInfo.Dfd is { Length: > 0 } dfd)
+        {
+            fixed (uint* pDfd = dfd)
+            {
+                var nativeCreateInfo = createInfo.ToNative((IntPtr)pDfd);
+                errorCode = ris_ktxTexture2_Create(nativeCreateInfo, storageAllocValue, out texture);
+            }
+        }
+        else
+        {
+            var nativeCreateInfo = createInfo.ToNative();
+            errorCode = ris_ktxTexture2_Create(nativeCreateInfo, storageAllocValue, out texture);
+        }
+
         if (errorCode != KtxErrorCode.KTX_SUCCESS)
         {
             throw new InvalidOperationException($"Failed to create KTX texture. Error code: {errorCode}");
@@ -68,23 +109,45 @@ public class Ktx2Texture : IKtx2Texture
         TexturePtr = texture;
     }
 
+    private IntPtr _deferredMemoryBuffer;
+
     /// <summary>
     /// Loads a KTX2 texture from the bytes of a .ktx2 file in memory (wraps <c>ris_ktxTexture2_CreateFromMemory</c>).
-    /// The bytes are only read during the call.
+    /// When <paramref name="createFlags"/> omits <see cref="KtxTextureCreateFlags.TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT"/>,
+    /// an internal native copy of <paramref name="data"/> is kept alive until this texture is disposed so deferred loading works safely.
     /// </summary>
     /// <param name="data">The KTX2 file bytes.</param>
     /// <param name="createFlags">The <see cref="KtxTextureCreateFlags"/>. By default, it is <c>TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT</c>.</param>
+    /// <exception cref="ArgumentNullException">Thrown if <paramref name="data"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown if <paramref name="data"/> is empty.</exception>
     /// <exception cref="KtxException">Thrown if the data is not a valid KTX2 file.</exception>
     public Ktx2Texture(byte[] data,
         KtxTextureCreateFlags createFlags = KtxTextureCreateFlags.TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT)
-        : this(CreateFromMemory(data, createFlags))
     {
+        ArgumentNullException.ThrowIfNull(data);
+        (TexturePtr, _deferredMemoryBuffer) = CreateFromMemory(data, createFlags);
+    }
+
+    /// <summary>
+    /// Loads a KTX2 texture from a readable <see cref="Stream"/> without closing it.
+    /// The stream is read from its current position to the end.
+    /// </summary>
+    /// <param name="stream">Readable stream containing KTX2 file bytes.</param>
+    /// <param name="createFlags">The <see cref="KtxTextureCreateFlags"/>. By default, it is <c>TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT</c>.</param>
+    /// <exception cref="ArgumentNullException">Thrown if <paramref name="stream"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown if <paramref name="stream"/> is not readable or contains no data.</exception>
+    /// <exception cref="KtxException">Thrown if the stream data is not a valid KTX2 file.</exception>
+    public Ktx2Texture(Stream stream,
+        KtxTextureCreateFlags createFlags = KtxTextureCreateFlags.TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT)
+    {
+        byte[] bytes = ReadAllBytesFromStream(stream);
+        (TexturePtr, _deferredMemoryBuffer) = CreateFromMemory(bytes, createFlags);
     }
 
     /// <summary>
     /// Loads a KTX2 texture from the bytes of a .ktx2 file in memory (wraps <c>ris_ktxTexture2_CreateFromMemory</c>).
-    /// The bytes are only read during the call.
+    /// When <paramref name="createFlags"/> omits <see cref="KtxTextureCreateFlags.TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT"/>,
+    /// an internal native copy of <paramref name="data"/> is kept alive until the returned texture is disposed.
     /// </summary>
     /// <param name="data">The KTX2 file bytes.</param>
     /// <param name="createFlags">The <see cref="KtxTextureCreateFlags"/>.</param>
@@ -94,10 +157,42 @@ public class Ktx2Texture : IKtx2Texture
     public static Ktx2Texture FromMemory(ReadOnlySpan<byte> data,
         KtxTextureCreateFlags createFlags = KtxTextureCreateFlags.TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT)
     {
-        return new Ktx2Texture(CreateFromMemory(data, createFlags));
+        var (texturePtr, deferredBuffer) = CreateFromMemory(data, createFlags);
+        return new Ktx2Texture(texturePtr, deferredBuffer);
     }
 
-    private static unsafe IntPtr CreateFromMemory(ReadOnlySpan<byte> data, KtxTextureCreateFlags createFlags)
+    /// <summary>
+    /// Loads a KTX2 texture from a readable <see cref="Stream"/> without closing it.
+    /// The stream is read from its current position to the end.
+    /// </summary>
+    /// <param name="stream">Readable stream containing KTX2 file bytes.</param>
+    /// <param name="createFlags">The <see cref="KtxTextureCreateFlags"/>.</param>
+    /// <returns>The loaded texture.</returns>
+    /// <exception cref="ArgumentNullException">Thrown if <paramref name="stream"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown if <paramref name="stream"/> is not readable or contains no data.</exception>
+    /// <exception cref="KtxException">Thrown if the stream data is not a valid KTX2 file.</exception>
+    public static Ktx2Texture FromStream(Stream stream,
+        KtxTextureCreateFlags createFlags = KtxTextureCreateFlags.TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT)
+    {
+        return new Ktx2Texture(stream, createFlags);
+    }
+
+    private static byte[] ReadAllBytesFromStream(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (!stream.CanRead)
+        {
+            throw new ArgumentException("The stream must be readable.", nameof(stream));
+        }
+
+        using var ms = new MemoryStream();
+        stream.CopyTo(ms);
+        return ms.ToArray();
+    }
+
+    private static unsafe (IntPtr TexturePtr, IntPtr DeferredBuffer) CreateFromMemory(
+        ReadOnlySpan<byte> data,
+        KtxTextureCreateFlags createFlags)
     {
         if (data.IsEmpty)
         {
@@ -105,12 +200,28 @@ public class Ktx2Texture : IKtx2Texture
         }
 
         NativeResolver.Setup();
-        fixed (byte* bytes = data)
+        bool loadImmediately = (createFlags & KtxTextureCreateFlags.TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT) != 0;
+
+        if (loadImmediately)
         {
-            KtxErrorCode errorCode = ris_ktxTexture2_CreateFromMemory(bytes, (nuint)data.Length, createFlags, out IntPtr texture);
-            errorCode.ThrowIfFailed("Failed to load KTX texture from memory.");
-            return texture;
+            fixed (byte* bytes = data)
+            {
+                KtxErrorCode errorCode = ris_ktxTexture2_CreateFromMemory(bytes, (nuint)data.Length, createFlags, out IntPtr texture);
+                errorCode.ThrowIfFailed("Failed to load KTX texture from memory.");
+                return (texture, IntPtr.Zero);
+            }
         }
+
+        void* nativeCopy = NativeMemory.Alloc((nuint)data.Length);
+        data.CopyTo(new Span<byte>(nativeCopy, data.Length));
+        KtxErrorCode deferredError = ris_ktxTexture2_CreateFromMemory((byte*)nativeCopy, (nuint)data.Length, createFlags, out IntPtr deferredTexture);
+        if (deferredError != KtxErrorCode.KTX_SUCCESS)
+        {
+            NativeMemory.Free(nativeCopy);
+            deferredError.ThrowIfFailed("Failed to load KTX texture from memory.");
+        }
+
+        return (deferredTexture, (IntPtr)nativeCopy);
     }
 
     /// <summary>
@@ -118,10 +229,12 @@ public class Ktx2Texture : IKtx2Texture
     /// and destroys the native texture when disposed.
     /// </summary>
     /// <param name="texturePtr">The pointer to the native <c>ktxTexture2</c>.</param>
-    internal Ktx2Texture(IntPtr texturePtr)
+    /// <param name="deferredMemoryBuffer">Optional unmanaged memory buffer kept alive for deferred loading.</param>
+    internal Ktx2Texture(IntPtr texturePtr, IntPtr deferredMemoryBuffer = default)
     {
         NativeResolver.Setup();
         TexturePtr = texturePtr;
+        _deferredMemoryBuffer = deferredMemoryBuffer;
     }
 
     /// <summary>
@@ -770,19 +883,191 @@ public class Ktx2Texture : IKtx2Texture
         return vkTexture;
     }
 
+    /// <inheritdoc/>
+    public ulong DataSizeUncompressed => ris_ktxTexture2_GetDataSizeUncompressed(TexturePtr);
+
+    /// <inheritdoc/>
+    public unsafe void LoadImageData()
+    {
+        ris_ktxTexture2_LoadImageData(TexturePtr, null, 0)
+            .ThrowIfFailed("Failed to load KTX texture image data.");
+    }
+
+    /// <inheritdoc/>
+    public unsafe void LoadImageData(Span<byte> destination)
+    {
+        if (destination.IsEmpty)
+        {
+            throw new ArgumentException("Destination buffer must not be empty.", nameof(destination));
+        }
+
+        fixed (byte* ptr = destination)
+        {
+            ris_ktxTexture2_LoadImageData(TexturePtr, ptr, (nuint)destination.Length)
+                .ThrowIfFailed("Failed to load KTX texture image data into buffer.");
+        }
+    }
+
+    /// <inheritdoc/>
+    public unsafe void LoadDeflatedImageData()
+    {
+        ris_ktxTexture2_LoadDeflatedImageData(TexturePtr, null, 0)
+            .ThrowIfFailed("Failed to load deflated KTX texture image data.");
+    }
+
+    /// <inheritdoc/>
+    public unsafe void LoadDeflatedImageData(Span<byte> destination)
+    {
+        if (destination.IsEmpty)
+        {
+            throw new ArgumentException("Destination buffer must not be empty.", nameof(destination));
+        }
+
+        fixed (byte* ptr = destination)
+        {
+            ris_ktxTexture2_LoadDeflatedImageData(TexturePtr, ptr, (nuint)destination.Length)
+                .ThrowIfFailed("Failed to load deflated KTX texture image data into buffer.");
+        }
+    }
+
+    /// <inheritdoc/>
+    public void SetTransferFunction(KhrDfTransfer transferFunction)
+    {
+        ris_ktxTexture2_SetTransferFunction(TexturePtr, transferFunction)
+            .ThrowIfFailed("Failed to set KTX texture transfer function.");
+    }
+
+    /// <inheritdoc/>
+    public void SetPrimaries(KhrDfPrimaries primaries)
+    {
+        ris_ktxTexture2_SetPrimaries(TexturePtr, primaries)
+            .ThrowIfFailed("Failed to set KTX texture color primaries.");
+    }
+
+    /// <summary>
+    /// Converts an uncompressed texture to a compact Vulkan format, returning a new texture
+    /// (wraps <c>ris_ktxTexture2_ConvertCompact</c>).
+    /// </summary>
+    /// <param name="vkFormat">The target Vulkan format.</param>
+    /// <returns>The newly created converted texture. The caller is responsible for disposing it.</returns>
+    /// <exception cref="KtxException">Thrown if the conversion fails.</exception>
+    public Ktx2Texture ConvertCompact(VkFormat vkFormat)
+    {
+        ris_ktxTexture2_ConvertCompact(TexturePtr, vkFormat, out IntPtr newTex)
+            .ThrowIfFailed($"Failed to convert KTX texture to {vkFormat}.");
+        return new Ktx2Texture(newTex);
+    }
+
+    /// <inheritdoc/>
+    IKtx2Texture IKtx2Texture.ConvertCompact(VkFormat vkFormat) => ConvertCompact(vkFormat);
+
+    /// <inheritdoc/>
+    public void IterateLevels(KtxIterateCallback callback) =>
+        IterateCore(callback, ris_ktxTexture2_IterateLevels, "Failed to iterate KTX texture levels.");
+
+    /// <inheritdoc/>
+    public void IterateLevelFaces(KtxIterateCallback callback) =>
+        IterateCore(callback, ris_ktxTexture2_IterateLevelFaces, "Failed to iterate KTX texture level faces.");
+
+    /// <inheritdoc/>
+    public void IterateLoadLevelFaces(KtxIterateCallback callback) =>
+        IterateCore(callback, ris_ktxTexture2_IterateLoadLevelFaces, "Failed to iterate and load KTX texture level faces.");
+
+    private unsafe void IterateCore(
+        KtxIterateCallback callback,
+        Func<IntPtr, PfnKtxIterCb, IntPtr, KtxErrorCode> nativeIterate,
+        string errorMessage)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+
+        Exception? capturedException = null;
+        PfnKtxIterCb trampoline = (mipLevel, face, width, height, depth, faceLodSize, pixels, _) =>
+        {
+            try
+            {
+                if (faceLodSize > int.MaxValue)
+                {
+                    throw new OverflowException($"Image size {faceLodSize} exceeds maximum Span<byte> length.");
+                }
+
+                ReadOnlySpan<byte> span = pixels == IntPtr.Zero || faceLodSize == 0
+                    ? ReadOnlySpan<byte>.Empty
+                    : new ReadOnlySpan<byte>((void*)pixels, (int)faceLodSize);
+                return callback(mipLevel, face, width, height, depth, span);
+            }
+            catch (Exception ex)
+            {
+                capturedException = ex;
+                return KtxErrorCode.KTX_INVALID_OPERATION;
+            }
+        };
+
+        KtxErrorCode errorCode = nativeIterate(TexturePtr, trampoline, IntPtr.Zero);
+        GC.KeepAlive(trampoline);
+
+        if (capturedException is not null)
+        {
+            ExceptionDispatchInfo.Capture(capturedException).Throw();
+        }
+
+        errorCode.ThrowIfFailed(errorMessage);
+    }
+
+    /// <inheritdoc/>
+    public bool IsVideo => ris_ktxTexture2_IsVideo(TexturePtr);
+
+    /// <inheritdoc/>
+    public uint Duration => ris_ktxTexture2_GetDuration(TexturePtr);
+
+    /// <inheritdoc/>
+    public uint Timescale => ris_ktxTexture2_GetTimescale(TexturePtr);
+
+    /// <inheritdoc/>
+    public uint Loopcount => ris_ktxTexture2_GetLoopcount(TexturePtr);
+
+    /// <inheritdoc/>
+    public void WriteToStream(Stream destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        if (!destination.CanWrite)
+        {
+            throw new ArgumentException("The destination stream must be writable.", nameof(destination));
+        }
+
+        byte[] bytes = WriteToMemory();
+        destination.Write(bytes, 0, bytes.Length);
+    }
+
+    /// <inheritdoc/>
+    public void SetImageFromStream(uint level, uint layer, uint faceSlice, Stream source, uint srcSize)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (!source.CanRead)
+        {
+            throw new ArgumentException("The source stream must be readable.", nameof(source));
+        }
+
+        byte[] buffer = new byte[srcSize];
+        source.ReadExactly(buffer, 0, (int)srcSize);
+        SetImageFromMemory(level, layer, faceSlice, buffer, srcSize);
+    }
+
     /// <summary>
     /// Creates a WebGPU texture and uploads all images of the texture (wraps <c>ris_ktxTexture2_WGPUUpload</c>).
     /// Requires <see cref="KtxWebGPU.Load"/>. Does not transcode: call <see cref="TranscodeBasis"/> first if needed.
-    /// The texture is always 2D: a regular texture uses <c>depthOrArrayLayers = 1</c>, a 2D array uses the layer count,
-    /// and a cube map uses <c>depthOrArrayLayers = 6</c> with the binding view dimension set to Cube.
-    /// Faces are written at <c>origin.z = face</c> in +X, -X, +Y, -Y, +Z, -Z order.
-    /// Cube arrays, 1D and 3D textures are not supported.
+    /// Supports 1D, 2D, 2D array, 3D, cube map and cube array textures:
+    /// a 1D texture uses <c>WGPUTextureDimension_1D</c>, a 2D texture uses <c>depthOrArrayLayers = 1</c>,
+    /// a 2D array uses the layer count, a cube map uses <c>depthOrArrayLayers = 6</c> with Cube view dimension
+    /// (faces in +X, -X, +Y, -Y, +Z, -Z order at <c>origin.z = face</c>), a cube array uses
+    /// <c>depthOrArrayLayers = numLayers * 6</c> with CubeArray view dimension (<c>origin.z = layer * 6 + face</c>),
+    /// and a 3D texture uses <c>WGPUTextureDimension_3D</c> with <c>depthOrArrayLayers = baseDepth</c>.
+    /// WebGPU has no 1D arrays, 1D mipmaps or compressed 1D textures, so those are rejected.
     /// </summary>
     /// <param name="device">The <c>WGPUDevice</c>.</param>
     /// <param name="queue">The <c>WGPUQueue</c> of <paramref name="device"/>.</param>
     /// <param name="usage">Texture usage. <see cref="WGPUTextureUsage.None"/> selects CopyDst | TextureBinding; CopyDst is always added.</param>
     /// <returns>The created <c>WGPUTexture</c>. Release it with <c>wgpuTextureRelease</c>.</returns>
-    /// <exception cref="KtxException">Thrown on failure, e.g. <see cref="KtxErrorCode.KTX_UNSUPPORTED_TEXTURE_TYPE"/> if the format has no WebGPU equivalent, the texture is 1D or 3D, or it is a cube array.</exception>
+    /// <exception cref="KtxException">Thrown on failure, e.g. <see cref="KtxErrorCode.KTX_UNSUPPORTED_TEXTURE_TYPE"/> if the format has no WebGPU equivalent or the texture type is not supported by WebGPU (such as 1D arrays, 1D mipmaps or compressed 1D textures).</exception>
     public IntPtr WGPUUpload(IntPtr device, IntPtr queue, WGPUTextureUsage usage = WGPUTextureUsage.None)
     {
         ris_ktxTexture2_WGPUUpload(TexturePtr, device, queue, usage, out IntPtr texture)
@@ -791,12 +1076,18 @@ public class Ktx2Texture : IKtx2Texture
     }
 
     /// <inheritdoc/>
-    public void Dispose()
+    public unsafe void Dispose()
     {
         if (TexturePtr != IntPtr.Zero)
         {
             ris_ktxTexture2_Destroy(TexturePtr);
             TexturePtr = IntPtr.Zero;
+        }
+
+        if (_deferredMemoryBuffer != IntPtr.Zero)
+        {
+            NativeMemory.Free((void*)_deferredMemoryBuffer);
+            _deferredMemoryBuffer = IntPtr.Zero;
         }
     }
 }

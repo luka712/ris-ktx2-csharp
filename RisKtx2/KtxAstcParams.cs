@@ -10,16 +10,16 @@ public class KtxAstcParams
 {
     /// <summary>
     /// A swizzle to apply before encoding.
-    /// It must match the regular expression /^[rgba01]{4}$/.
+    /// It must match the regular expression <c>/^[rgba01]{4}$/</c>.
     /// Null (the default) applies no swizzle.
     /// </summary>
     public char[]? InputSwizzle { get; set; }
-    
+
     /// <summary>
     /// If true, the compressor prints progress and diagnostic messages to stdout.
     /// </summary>
     public bool Verbose { get; set; }
-    
+
     /// <summary>
     /// The quality level of the ASTC compression algorithm.
     /// </summary>
@@ -45,7 +45,12 @@ public class KtxAstcParams
     /// Number of threads used for compression. 0 is treated as 1.
     /// </summary>
     public uint ThreadCount { get; set; }
-    
+
+    /// <summary>
+    /// Tunes the codec to optimize for perceptual quality instead of peak signal-to-noise ratio (PSNR).
+    /// </summary>
+    public bool Perceptual { get; set; }
+
     /// <summary>
     /// Converts this managed instance to its native representation (<see cref="ris_ktxAstcParams"/>) for use in interop calls.
     /// </summary>
@@ -60,6 +65,7 @@ public class KtxAstcParams
             mode = Mode,
             normalMap = NormalMap ? 1u : 0,
             threadCount = ThreadCount,
+            perceptual = Perceptual ? 1u : 0,
         };
 
         if (InputSwizzle != null)
@@ -80,7 +86,7 @@ public class KtxAstcParams
 }
 
 /// <summary>
-/// Native mirror of <c>ris_ktxAstcParams</c> (ris_ktxAstcParams.hpp). Layout must match exactly (28 bytes).
+/// Native mirror of <c>ris_ktxAstcParams</c> (ris_ktxAstcParams.hpp). Layout must match exactly (32 bytes).
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct ris_ktxAstcParams
@@ -95,4 +101,5 @@ internal struct ris_ktxAstcParams
     public KtxPackAstcEncoderMode mode;
     public uint normalMap;
     public uint threadCount;
+    public uint perceptual;
 }

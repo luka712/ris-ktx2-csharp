@@ -42,3 +42,9 @@ NativeResolver.LibraryPath = "/opt/ris/libris_ktx2.so";   // before the first Ri
 Windows x64/arm64, Linux x64/arm64 and macOS Apple Silicon (arm64). Intel Macs are not supported. If the library cannot be found, the
 first call that needs it throws a `DllNotFoundException` that lists every path searched; check that the `runtimes/<rid>/native/` folder was copied next to your application, or set one of the
 two overrides above.
+
+## Runtime dependencies
+
+- **Windows (win-x64, win-arm64):** requires the Microsoft Visual C++ Redistributable (`MSVCP140.dll`, `VCRUNTIME140.dll`, and `VCRUNTIME140_1.dll` on x64).
+- **Linux (linux-x64, linux-arm64):** standard system C/C++ runtime only (unchanged).
+- **macOS (osx-arm64):** standard system libraries only (unchanged).

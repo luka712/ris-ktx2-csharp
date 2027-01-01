@@ -41,6 +41,14 @@ public enum WGPUTextureFormat : uint
 {
 #pragma warning disable CS1591 // Names match webgpu.h.
     Undefined = 0x00,
+    R8Unorm = 0x01,
+    R8Snorm = 0x02,
+    R8Uint = 0x03,
+    R8Sint = 0x04,
+    RG8Unorm = 0x0A,
+    RG8Snorm = 0x0B,
+    RG8Uint = 0x0C,
+    RG8Sint = 0x0D,
     RGBA8Unorm = 0x16,
     RGBA8UnormSrgb = 0x17,
     BGRA8Unorm = 0x1B,

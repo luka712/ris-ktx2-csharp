@@ -4,7 +4,7 @@ namespace RisKtx2;
 
 /// <summary>
 /// WebGPU support (ris_ktxWGPU.hpp): load the WebGPU functions and map Vulkan formats to WebGPU formats.
-/// Upload 2D textures, 2D arrays and cube maps with <see cref="Ktx2Texture.WGPUUpload"/> (cube arrays are not supported).
+/// Upload 1D, 2D, 2D array, 3D, cube map and cube array textures with <see cref="Ktx2Texture.WGPUUpload"/>.
 /// </summary>
 /// <remarks>
 /// ris_ktx2 does not link any WebGPU implementation. Pass the native <c>wgpuGetProcAddress</c> export of your
@@ -37,7 +37,7 @@ public static class KtxWebGPU
 
     /// <summary>
     /// Gets the WebGPU texture format matching a Vulkan format (wraps <c>ris_ktxGetWGPUTextureFormat</c>).
-    /// Mapped: R8G8B8A8, B8G8R8A8 and A8B8G8R8_PACK32 UNORM/SRGB, BC1-BC7, ETC2/EAC and the ASTC LDR block formats.
+    /// Mapped: R8 and R8G8 UNORM/SNORM/UINT/SINT, R8G8B8A8, B8G8R8A8 and A8B8G8R8_PACK32 UNORM/SRGB, BC1-BC7, ETC2/EAC and the ASTC LDR block formats.
     /// B8G8R8A8 maps to BGRA8, A8B8G8R8_PACK32 to RGBA8 (same byte order).
     /// BC1 RGB formats map to the BC1 RGBA formats.
     /// </summary>

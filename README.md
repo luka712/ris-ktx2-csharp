@@ -31,7 +31,7 @@ project** that needs to work with `.ktx2` textures.
 
 The bindings call into the native `ris_ktx2` shared library via P/Invoke. The native C++
 library lives in its own repository, [luka712/ris-ktx2-cpp](https://github.com/luka712/ris-ktx2-cpp),
-which publishes prebuilt, self-contained binaries for every platform as GitHub releases.
+which publishes prebuilt binaries for every platform as GitHub releases.
 Build instructions, licenses and the C ABI are documented there. Public C headers install to
 `include/ris_ktx2/` (`webgpu.h` to `include/ris_ktx2/webgpu/`).
 
@@ -39,14 +39,16 @@ Build instructions, licenses and the C ABI are documented there. Public C header
 
 ## Features
 
-- Load `.ktx2` textures from disk (`new Ktx2Texture(path)`) or from memory
-  (`new Ktx2Texture(byte[])`, `Ktx2Texture.FromMemory(ReadOnlySpan<byte>)`).
+- Load `.ktx2` textures from disk (`new Ktx2Texture(path)`), memory
+  (`new Ktx2Texture(byte[])`, `Ktx2Texture.FromMemory(ReadOnlySpan<byte>)`), or `System.IO.Stream`
+  (`new Ktx2Texture(Stream)`, `Ktx2Texture.FromStream(Stream)`), with optional deferred loading
+  (`LoadImageData`, `LoadDeflatedImageData`, `DataSizeUncompressed`).
 - Create textures from scratch and populate them from raw memory
   (`new Ktx2Texture(KtxTextureCreateInfo, …)` + `SetImageFromMemory`).
-- Write textures to `.ktx2` files (`WriteToNamedFile`) or to memory (`WriteToMemory`).
-- **Basis Universal** compression (ETC1S and UASTC) via `CompressBasis`.
+- Write textures to `.ktx2` files (`WriteToNamedFile`), memory (`WriteToMemory`), or streams (`WriteToStream`).
+- **Basis Universal** compression (ETC1S and UASTC) via `CompressBasis`, including full RDO, endpoint/selector, `PreSwizzle`, and threading options.
 - **ASTC** compression via `CompressAstc` (block size, quality, LDR/HDR mode, normal maps,
-  multithreading) and decoding back to RGBA8 via `DecodeAstc`.
+  perceptual mode, multithreading) and decoding back to RGBA8 via `DecodeAstc`.
 - Zstd / ZLIB supercompression (`DeflateZstd`, `DeflateZLIB`).
 - **Transcoding** of Basis-compressed textures to GPU-native formats
   (BC7, ETC2, ASTC, RGBA8, …) via `TranscodeBasis`.
@@ -57,13 +59,14 @@ Build instructions, licenses and the C ABI are documented there. Public C header
   transfer function (sRGB/linear), supercompression scheme, image size/offset, row pitch, raw data.
 - Key-value metadata (`FindValue`, `FindStringValue`, `AddKVPair`, `AddKVPairString`, `DeleteKVPair`, `GetKVPairs`,
   `GetRawKVData`), e.g. `KTXwriter`, `KTXorientation`, `KTXswizzle`. Adding a key replaces an existing one.
-- Format and data format descriptor queries: `Depth`, `NumDimensions`, `IsCompressed`, `GenerateMipmaps`, `Orientation`,
-  `Primaries`, `PremultipliedAlpha`, `NumComponents`, `GetComponentInfo`, `GetDfd`.
-- Create cube maps with `KtxTextureCreateInfo.NumFaces = 6` and fill each face (order +X, -X, +Y, -Y, +Z, -Z)
-  through `SetImageFromMemory(level, layer: 0, face, …)`. Cube arrays (`IsArray` + 6 faces) are valid KTX2
-  and upload through OpenGL and Vulkan; `WGPUUpload` rejects them with `KTX_UNSUPPORTED_TEXTURE_TYPE`.
+- Format, color, video and data format descriptor helpers: `Depth`, `NumDimensions`, `IsCompressed`, `GenerateMipmaps`, `Orientation`,
+  `Primaries`, `SetTransferFunction`, `SetPrimaries`, `PremultipliedAlpha`, `NumComponents`, `GetComponentInfo`, `GetDfd`,
+  `ConvertCompact`, `IterateLevels`/`IterateLevelFaces`/`IterateLoadLevelFaces`, `IsVideo`/`Duration`/`Timescale`/`Loopcount`, and `KtxStrings`.
+- Create 1D/2D/3D textures, arrays, cube maps (`NumFaces = 6`, face order +X, -X, +Y, -Y, +Z, -Z) and cube arrays
+  (`IsArray` + 6 faces), including custom DFDs (`KtxTextureCreateInfo.Dfd`), and populate images via
+  `SetImageFromMemory` or `SetImageFromStream`.
 - **GPU upload**: OpenGL (`KtxOpenGL.Load` + `GLUpload`, including cube maps), Vulkan (`KtxVulkanDeviceInfo` + `VkUpload`)
-  and WebGPU (`KtxWebGPU.Load` + `WGPUUpload` for 2D, 2D arrays and cube maps, `KtxWebGPU.GetTextureFormat`).
+  and WebGPU (`KtxWebGPU.Load` + `WGPUUpload` for 1D, 2D, 2D arrays, 3D, cube maps and cube arrays, `KtxWebGPU.GetTextureFormat`).
   No graphics API is linked by the native library: you pass your API's proc-address function.
 - Readable errors: failures throw `KtxException` with the `KtxErrorCode` and libktx's error string.
 - Optional native debug logging (`KtxLogging.Enable`).
@@ -80,6 +83,8 @@ Build instructions, licenses and the C ABI are documented there. Public C header
   [ris-ktx2-cpp releases](https://github.com/luka712/ris-ktx2-cpp/releases) for
   Windows x64/arm64, Linux x64/arm64 and macOS Apple Silicon (arm64; Intel Macs are not supported).
   The NuGet package ships them under `runtimes/<rid>/native/`.
+  On Windows, the native DLLs require the Microsoft Visual C++ Redistributable (`MSVCP140.dll`, `VCRUNTIME140.dll`,
+  and `VCRUNTIME140_1.dll` on x64).
 
 ---
 
@@ -90,14 +95,14 @@ Build instructions, licenses and the C ABI are documented there. Public C header
 Use the `RisKtx2` NuGet package, or add a project reference to
 [`RisKtx2/RisKtx2.csproj`](./RisKtx2/RisKtx2.csproj). The native binaries for the five desktop
 platforms are committed in `RisKtx2/runtimes/<rid>/native/`, taken from the
-[ris-ktx2-cpp v0.1.0 release](https://github.com/luka712/ris-ktx2-cpp/releases), and are copied to
+[ris-ktx2-cpp v0.2.0 release](https://github.com/luka712/ris-ktx2-cpp/releases), and are copied to
 your output directory. To update them to a newer ris-ktx2-cpp release, run
 `scripts/fetch-native.sh` / `scripts/fetch-native.ps1` (the version comes from
 `<RisKtx2NativeVersion>` in `RisKtx2.csproj`):
 
 ```bash
 ./scripts/fetch-native.sh                 # all platforms, version from RisKtx2.csproj
-./scripts/fetch-native.sh 0.1.0 linux-x64 # one platform
+./scripts/fetch-native.sh 0.2.0 linux-x64 # one platform
 ```
 
 ```powershell
@@ -223,7 +228,7 @@ The output (`docs/_site`) and the generated `docs/api/*.yml` are git-ignored.
 
 The native binaries for the five desktop RIDs (linux-x64, linux-arm64, osx-arm64, win-x64 and win-arm64)
 are committed in `RisKtx2/runtimes/<rid>/native/`, from the
-[ris-ktx2-cpp v0.1.0 release](https://github.com/luka712/ris-ktx2-cpp/releases). To update them to a new
+[ris-ktx2-cpp v0.2.0 release](https://github.com/luka712/ris-ktx2-cpp/releases). To update them to a new
 release, run `scripts/fetch-native.sh` / `scripts/fetch-native.ps1`: they download the ris-ktx2-cpp
 release named by `<RisKtx2NativeVersion>` in [`RisKtx2.csproj`](./RisKtx2/RisKtx2.csproj), verify
 `SHA256SUMS.txt`, and place the library under `RisKtx2/runtimes/<rid>/native/`. CI does the same

@@ -18,7 +18,7 @@
 
     <!-- Version of the native ris-ktx2-cpp release the bindings are built against.
          scripts/fetch-native.sh / fetch-native.ps1 download it into runtimes/<rid>/native/. -->
-    <RisKtx2NativeVersion>0.1.0</RisKtx2NativeVersion>
+    <RisKtx2NativeVersion>0.2.0</RisKtx2NativeVersion>
   </PropertyGroup>
 
   <ItemGroup>

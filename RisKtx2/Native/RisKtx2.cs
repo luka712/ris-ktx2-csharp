@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 
 namespace RisKtx2.Native
 {
@@ -570,6 +570,108 @@ namespace RisKtx2.Native
         [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool ris_ktxTexture2_IsLoggingEnabled();
+
+        #endregion
+
+        #region Deferred Loading, Conversion, Color, Video and Iteration
+
+        /// <summary>
+        /// Callback signature for <see cref="ris_ktxTexture2_IterateLevels"/>,
+        /// <see cref="ris_ktxTexture2_IterateLevelFaces"/> and <see cref="ris_ktxTexture2_IterateLoadLevelFaces"/>.
+        /// </summary>
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        internal delegate KtxErrorCode PfnKtxIterCb(
+            int mipLevel,
+            int face,
+            int width,
+            int height,
+            int depth,
+            ulong faceLodSize,
+            IntPtr pixels,
+            IntPtr userdata);
+
+        /// <summary>Gets the uncompressed size in bytes of the texture's image data.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern nuint ris_ktxTexture2_GetDataSizeUncompressed(IntPtr This);
+
+        /// <summary>Loads image data into the texture's internal buffer or a caller-supplied buffer.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern unsafe KtxErrorCode ris_ktxTexture2_LoadImageData(
+            IntPtr This,
+            byte* pBuffer,
+            nuint bufSize);
+
+        /// <summary>Loads deflated (supercompressed) image data into the texture's internal buffer or a caller-supplied buffer.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern unsafe KtxErrorCode ris_ktxTexture2_LoadDeflatedImageData(
+            IntPtr This,
+            byte* pBuffer,
+            nuint bufSize);
+
+        /// <summary>Sets the transfer function in the texture's DFD.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxTexture2_SetTransferFunction(
+            IntPtr This,
+            KhrDfTransfer transferFunction);
+
+        /// <summary>Sets the color primaries in the texture's DFD.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxTexture2_SetPrimaries(
+            IntPtr This,
+            KhrDfPrimaries primaries);
+
+        /// <summary>Converts an uncompressed texture to a compact Vulkan format, returning a new texture.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxTexture2_ConvertCompact(
+            IntPtr This,
+            VkFormat vkFormat,
+            out IntPtr newTex);
+
+        /// <summary>Iterates over mip levels of a loaded texture.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxTexture2_IterateLevels(
+            IntPtr texture,
+            PfnKtxIterCb iterCb,
+            IntPtr userdata);
+
+        /// <summary>Iterates over mip levels and faces of a loaded texture.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxTexture2_IterateLevelFaces(
+            IntPtr texture,
+            PfnKtxIterCb iterCb,
+            IntPtr userdata);
+
+        /// <summary>Iterates over mip levels and faces, loading each image from the underlying stream.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern KtxErrorCode ris_ktxTexture2_IterateLoadLevelFaces(
+            IntPtr texture,
+            PfnKtxIterCb iterCb,
+            IntPtr userdata);
+
+        /// <summary>Checks whether the texture contains video metadata.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool ris_ktxTexture2_IsVideo(IntPtr This);
+
+        /// <summary>Gets the video duration in timescale units.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern uint ris_ktxTexture2_GetDuration(IntPtr This);
+
+        /// <summary>Gets the video timescale (ticks per second).</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern uint ris_ktxTexture2_GetTimescale(IntPtr This);
+
+        /// <summary>Gets the video loop count.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern uint ris_ktxTexture2_GetLoopcount(IntPtr This);
+
+        /// <summary>Gets a static, human-readable string for a supercompression scheme. Do not free it.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr ris_ktxSupercompressionSchemeString(SupercompressionScheme scheme);
+
+        /// <summary>Gets a static, human-readable string for a transcode format. Do not free it.</summary>
+        [DllImport(DLL_NAME, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr ris_ktxTranscodeFormatString(KtxTranscodeFormat format);
 
         #endregion
     }

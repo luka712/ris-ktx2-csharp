@@ -18,8 +18,8 @@ texture.SetImageFromMemory(level: 0, layer: 0, faceSlice: 0, image.Bytes, (uint)
 ```
 
 <xref:RisKtx2.StbImageLoader> is a small helper for PNG, JPG and other formats. It is not needed if you already have raw pixels.
-<xref:RisKtx2.KtxTextureCreateInfo> also sets the number of mip levels, array layers and faces. For a cube map set `NumFaces = 6` and
-fill each face (order +X, -X, +Y, -Y, +Z, -Z) with `SetImageFromMemory(level, layer: 0, face, ...)`.
+<xref:RisKtx2.KtxTextureCreateInfo> also sets the number of mip levels, array layers, faces, and an optional custom `Dfd` (when `VkFormat` is `VkFormat.UNDEFINED`). For a cube map set `NumFaces = 6` and
+fill each face (order +X, -X, +Y, -Y, +Z, -Z) with `SetImageFromMemory(level, layer: 0, face, ...)` or `SetImageFromStream(...)`.
 
 > `srcSize` is the number of bytes of one image at that level (see `GetImageSize`). Never pass more than `src.Length`: the size is not checked against the array. The texture must have image storage, which is allocated by default (<xref:RisKtx2.KtxTextureCreateStorage>).
 
@@ -36,7 +36,7 @@ texture.CompressAstc(new KtxAstcParams
 ```
 
 Larger blocks give a smaller file and lower quality (ASTC always uses 128 bits per block). There are shorter overloads:
-`CompressAstc(KtxPackAstcQualityLevels)` and `CompressAstc(uint quality)`. <xref:RisKtx2.KtxAstcParams> also covers HDR mode and normal maps.
+`CompressAstc(KtxPackAstcQualityLevels)` and `CompressAstc(uint quality)`. <xref:RisKtx2.KtxAstcParams> also covers HDR mode, normal maps, and perceptual optimization (`Perceptual`).
 
 ## Compress with Basis Universal
 
@@ -47,8 +47,7 @@ texture.CompressBasis(new KtxBasisParams { Uastc = true });   // UASTC; leave Ua
 ```
 
 Basis Universal output is later transcoded to the GPU format at load time, see [Loading and transcoding](loading-and-transcoding.md).
-<xref:RisKtx2.KtxBasisParams> exposes the ETC1S compression level and quality, UASTC flags (<xref:RisKtx2.KtxUastcFlags>), thread count,
-normal-map mode and more.
+<xref:RisKtx2.KtxBasisParams> exposes the ETC1S compression level, quality, endpoint/selector limits and RDO thresholds, UASTC flags (<xref:RisKtx2.KtxUastcFlags>) and RDO tuning, `PreSwizzle`, thread count, normal-map mode, and `NoSSE`.
 
 ## Supercompression
 
@@ -64,9 +63,10 @@ texture.DeflateZstd(10);    // levels 1-22, higher is slower and smaller
 ```csharp
 texture.WriteToNamedFile("assets/test.ktx2");
 byte[] ktx2Bytes = texture.WriteToMemory();
+texture.WriteToStream(outputStream); // leaves outputStream open
 ```
 
-`WriteToMemory` returns a complete `.ktx2` file. Load it back with `new Ktx2Texture(ktx2Bytes)`.
+`WriteToMemory` returns a complete `.ktx2` file. Load it back with `new Ktx2Texture(ktx2Bytes)` or `Ktx2Texture.FromStream(stream)`.
 
 ## Metadata
 
@@ -77,3 +77,14 @@ texture.AddKVPairString("KTXwriter", "MyTool 1.0");
 ```
 
 Adding a key that already exists replaces it.
+
+## Color metadata and compact conversion
+
+You can update the texture's DFD color metadata directly, or convert an uncompressed texture to a more compact Vulkan format:
+
+```csharp
+texture.SetTransferFunction(KhrDfTransfer.LINEAR);
+texture.SetPrimaries(KhrDfPrimaries.BT709);
+
+using Ktx2Texture compact = texture.ConvertCompact(VkFormat.R5G6B5_UNORM_PACK16);
+```
