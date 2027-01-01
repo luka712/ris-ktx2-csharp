@@ -15,6 +15,9 @@
     <Description>KTX2 texture loading, writing, compression and transcoding for .NET (C# bindings for ris-ktx2-cpp / KTX-Software).</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/luka712/ris-ktx2-csharp</RepositoryUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/luka712/ris-ktx2-csharp</PackageProjectUrl>
+    <PackageTags>ktx2;ktx;texture;basis;astc;vulkan;webgpu;opengl</PackageTags>
 
     <!-- Version of the native ris-ktx2-cpp release the bindings are built against.
          scripts/fetch-native.sh / fetch-native.ps1 download it into runtimes/<rid>/native/. -->

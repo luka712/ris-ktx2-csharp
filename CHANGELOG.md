@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.3.0] - {{YYYY-MM-DD}}
+## [0.3.0] - 2027-01-01
 
 Requires ris-ktx2-cpp 0.2.0 (breaking native ABI requirement: `ris_ktxBasisParams`, `ris_ktxAstcParams` and `ris_ktxTextureCreateInfo` grew in v0.2.0, so the managed package and native binaries must be updated together).
 
