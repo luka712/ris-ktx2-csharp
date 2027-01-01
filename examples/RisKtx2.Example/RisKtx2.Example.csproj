@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\RisKtx2\RisKtx2.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Sample inputs shared with the tests. -->
+    <None Include="..\..\RisKtx2.Tests\Data\test_basis_uastc.ktx2" Link="Data\test_basis_uastc.ktx2" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\RisKtx2.Tests\Data\test.png" Link="Data\test.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

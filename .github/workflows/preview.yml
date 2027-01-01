@@ -46,14 +46,25 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # Download the prebuilt native ris_ktx2 binaries from the ris-ktx2-cpp releases.
+      # Set the repository variable RIS_KTX2_CPP_TAG to use another tag (e.g. a pre-release).
+      - name: Fetch native ris_ktx2
+        env:
+          RIS_KTX2_CPP_TAG: ${{ vars.RIS_KTX2_CPP_TAG }}
+        run: ./scripts/fetch-native.sh
+
       # Build
       - name: Build
-        run: dotnet build ./RisKtx2.Managed/RisKtx2/RisKtx2.slnx --configuration Release
+        run: dotnet build ./RisKtx2.slnx --configuration Release
+
+      # Test (Linux x64 native binary)
+      - name: Test
+        run: dotnet test ./RisKtx2.Tests/RisKtx2.Tests.csproj --configuration Release --no-build
 
       # Pack with preview version
       - name: Pack
         run: |
-          dotnet pack ./RisKtx2.Managed/RisKtx2/RisKtx2.slnx \
+          dotnet pack ./RisKtx2.slnx \
             --configuration Release \
             --no-build \
             /p:PackageVersion=${{ env.VERSION }}
@@ -62,7 +73,7 @@ jobs:
       - name: Find NuGet packages
         id: find_pkgs
         run: |
-          mapfile -t packages < <(find ./RisKtx2.Managed -name "*.nupkg" ! -name "*symbols*.nupkg")
+          mapfile -t packages < <(find ./RisKtx2 -name "*.nupkg" ! -name "*symbols*.nupkg")
 
           if [ ${#packages[@]} -eq 0 ]; then
             echo "❌ No .nupkg files found!"
