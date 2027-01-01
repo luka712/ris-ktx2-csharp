@@ -70,7 +70,7 @@ jobs:
 
       # Build
       - name: Build
-        run: dotnet build ./RisKtx2.slnx --configuration Release
+        run: dotnet build ./RisKtx2.slnx --configuration Release /p:GeneratePackageOnBuild=false
 
       # Test (Linux x64 native binary)
       - name: Test
@@ -79,21 +79,33 @@ jobs:
       # Pack with preview or release version
       - name: Pack
         run: |
-          dotnet pack ./RisKtx2.slnx \
+          rm -rf ./artifacts
+          # Pack only the library; examples also produce packages, which were never published.
+          dotnet pack ./RisKtx2/RisKtx2.csproj \
             --configuration Release \
             --no-build \
+            -o ./artifacts \
             /p:PackageVersion=${{ env.VERSION }}
 
       # Find NuGet package
       - name: Find NuGet packages
         id: find_pkgs
         run: |
-          mapfile -t packages < <(find ./RisKtx2 -name "*.nupkg" ! -name "*symbols*.nupkg")
+          shopt -s nullglob
+          packages=(./artifacts/*.nupkg)
+          ls -l ./artifacts || true
 
           if [ ${#packages[@]} -eq 0 ]; then
             echo "❌ No NuGet packages found!"
             exit 1
           fi
+
+          for pkg in "${packages[@]}"; do
+            if [ "$pkg" != "./artifacts/RisKtx2.${VERSION}.nupkg" ]; then
+              echo "❌ Unexpected package $pkg (expected version $VERSION)."
+              exit 1
+            fi
+          done
 
           {
             echo "packages<<EOF"
