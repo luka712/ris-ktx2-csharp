@@ -1,17 +1,21 @@
-name: Publish Release NuGet Package
+name: Publish NuGet Package
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 on:
   push:
     branches:
+      - development
       - main
+  workflow_dispatch:
 
 jobs:
   build_and_publish:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # NuGet trusted publishing (OIDC)
+      contents: write   # Tag and GitHub release on main
 
     steps:
       # Checkout repository
@@ -23,19 +27,32 @@ jobs:
       - name: Extract version from CHANGELOG.md
         id: extract_version
         run: |
+          if [ "$GITHUB_REF" != "refs/heads/development" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "❌ Publishing is only supported from the development and main branches (got $GITHUB_REF)."
+            exit 1
+          fi
+
           if [ ! -f CHANGELOG.md ]; then
             echo "❌ CHANGELOG.md not found!"
             exit 1
           fi
 
-          VERSION=$(grep -m1 -oP '(?<=## \[)[^]]+' CHANGELOG.md)
+          BASE_VERSION=$(grep -m1 -oP '(?<=## \[)[^]]+' CHANGELOG.md)
 
-          if [ -z "$VERSION" ]; then
+          if [ -z "$BASE_VERSION" ]; then
             echo "❌ Could not extract version from CHANGELOG.md"
             exit 1
           fi
 
-          echo "Found version: $VERSION"
+          if [ "$GITHUB_REF" = "refs/heads/development" ]; then
+            DATETIME=$(date -u +'%Y%m%d%H%M%S')
+            VERSION="${BASE_VERSION}-preview.${DATETIME}"
+            echo "Preview version: $VERSION"
+          else
+            VERSION="$BASE_VERSION"
+            echo "Found version: $VERSION"
+          fi
+
           echo "VERSION=$VERSION" >> $GITHUB_ENV
 
       # Setup .NET
@@ -59,7 +76,7 @@ jobs:
       - name: Test
         run: dotnet test ./RisKtx2.Tests/RisKtx2.Tests.csproj --configuration Release --no-build
 
-      # Pack with version from CHANGELOG.md
+      # Pack with preview or release version
       - name: Pack
         run: |
           dotnet pack ./RisKtx2.slnx \
@@ -74,7 +91,7 @@ jobs:
           mapfile -t packages < <(find ./RisKtx2 -name "*.nupkg" ! -name "*symbols*.nupkg")
 
           if [ ${#packages[@]} -eq 0 ]; then
-            echo "❌ No .nupkg files found!"
+            echo "❌ No NuGet packages found!"
             exit 1
           fi
 
@@ -82,22 +99,31 @@ jobs:
             echo "packages<<EOF"
             printf '%s\n' "${packages[@]}"
             echo "EOF"
-          } >> $GITHUB_OUTPUT
+          } >> "$GITHUB_OUTPUT"
+
+      # NuGet trusted publishing: exchange the GitHub OIDC token for a short-lived API key.
+      # The matching policy on nuget.org is bound to this workflow file (.github/workflows/publish.yml).
+      - name: NuGet Login
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: lerkapic
 
       # Publish to NuGet
-      - name: Publish all NuGet packages
+      - name: Publish NuGet packages
         run: |
           while IFS= read -r pkg; do
             [[ -z "$pkg" ]] && continue
             echo "Publishing $pkg"
             dotnet nuget push "$pkg" \
-              --api-key ${{ secrets.NUGET_API_KEY }} \
+              --api-key ${{ steps.login.outputs.NUGET_API_KEY }} \
               --source https://api.nuget.org/v3/index.json \
               --skip-duplicate
           done <<< "${{ steps.find_pkgs.outputs.packages }}"
 
       # Create and push git tag
       - name: Create and push git tag
+        if: github.ref == 'refs/heads/main'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -111,6 +137,7 @@ jobs:
 
       # Create GitHub Release
       - name: Create GitHub Release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
